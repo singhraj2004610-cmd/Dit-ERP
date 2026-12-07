@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 
 function ManageDepartments({
@@ -106,6 +105,9 @@ function ManageDepartments({
     try {
       const isEditing = Boolean(editingDepartment);
 
+//       console.log("Logged-in user:", user);
+// console.log("JWT token:", user?.token);
+
       const response = await fetch(
         isEditing
           ? `http://localhost:5122/api/Departments/${editingDepartment.departmentId}`
@@ -130,21 +132,19 @@ function ManageDepartments({
         );
       }
 
-     if (isEditing) {
- setDepartments((prev) =>
-  prev.map((d) =>
-    d.departmentId === department.departmentId
-      ? { ...d, ...data }
-      : d,
-  ),
-);
+      if (isEditing) {
+        setDepartments((prev) =>
+          prev.map((d) =>
+            d.departmentId === department.departmentId ? { ...d, ...data } : d,
+          ),
+        );
 
-  setActionMessage("Department updated successfully.");
-} else {
-  setDepartments((prev) => [...prev, data]);
+        setActionMessage("Department updated successfully.");
+      } else {
+        setDepartments((prev) => [...prev, data]);
 
-  setActionMessage("Department created successfully.");
-}
+        setActionMessage("Department created successfully.");
+      }
 
       resetForm();
     } catch (err) {
@@ -187,9 +187,7 @@ function ManageDepartments({
       }
 
       setDepartments((prev) =>
-        prev.map((d) =>
-          d.departmentId === data.departmentId ? data : d,
-        ),
+        prev.map((d) => (d.departmentId === data.departmentId ? data : d)),
       );
 
       setActionMessage(
@@ -230,9 +228,7 @@ function ManageDepartments({
       }
 
       setDepartments((prev) =>
-        prev.filter(
-          (d) => d.departmentId !== department.departmentId,
-        ),
+        prev.filter((d) => d.departmentId !== department.departmentId),
       );
 
       setActionMessage("Department deleted successfully.");
@@ -276,9 +272,7 @@ function ManageDepartments({
       }
 
       setDepartments((prev) =>
-        prev.map((d) =>
-          d.departmentId === data.departmentId ? data : d,
-        ),
+        prev.map((d) => (d.departmentId === data.departmentId ? data : d)),
       );
 
       setHodSelections((prev) => ({
@@ -440,7 +434,11 @@ function ManageDepartments({
               disabled={saving}
               className="rounded-lg bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
             >
-              {saving ? "Saving..." : editingDepartment ? "Save Changes" : "Create Department"}
+              {saving
+                ? "Saving..."
+                : editingDepartment
+                  ? "Save Changes"
+                  : "Create Department"}
             </button>
 
             <button
@@ -496,11 +494,15 @@ function ManageDepartments({
                 const eligibleTeachers = faculty.filter(
                   (teacher) =>
                     teacher.isActive &&
-                    Number(teacher.departmentId) === Number(department.departmentId)
+                    Number(teacher.departmentId) ===
+                      Number(department.departmentId),
                 );
 
                 return (
-                  <tr key={department.departmentId} className="hover:bg-slate-50">
+                  <tr
+                    key={department.departmentId}
+                    className="hover:bg-slate-50"
+                  >
                     <td className="p-4">
                       <p className="font-semibold text-slate-800">
                         {department.departmentName}

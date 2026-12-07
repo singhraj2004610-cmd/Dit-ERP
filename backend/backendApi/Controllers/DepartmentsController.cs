@@ -65,55 +65,70 @@ public class DepartmentsController : ControllerBase
 
     // POST: api/departments
   // POST: api/departments
+
 [Authorize(Roles = "Admin")]
 [HttpPost]
 public async Task<ActionResult<DepartmentResponseDto>>
     CreateDepartment([FromBody] DepartmentRequestDto dto)
+{
+    if (dto == null ||
+        string.IsNullOrWhiteSpace(dto.DepartmentName) ||
+        string.IsNullOrWhiteSpace(dto.DepartmentCode))
     {
-        dto.DepartmentName = dto.DepartmentName.Trim();
-        dto.DepartmentCode = dto.DepartmentCode.Trim().ToUpperInvariant();
-
-        if (string.IsNullOrWhiteSpace(dto.DepartmentName) ||
-            string.IsNullOrWhiteSpace(dto.DepartmentCode))
+        return BadRequest(new
         {
-            return BadRequest(new
-            {
-                message = "Department name and code are required."
-            });
-        }
-
-        bool codeExists = await _context.Departments
-            .AnyAsync(d => d.DepartmentCode == dto.DepartmentCode);
-
-        if (codeExists)
-        {
-            return Conflict(new
-            {
-                message = "Department code already exists."
-            });
-        }
-
-        var department = new Department
-        {
-            DepartmentName = dto.DepartmentName,
-            DepartmentCode = dto.DepartmentCode,
-            Description = dto.Description?.Trim(),
-            IsActive = dto.IsActive
-        };
-
-        _context.Departments.Add(department);
-
-        await _context.SaveChangesAsync();
-
-        var response = await GetDepartmentResponseQuery()
-            .FirstAsync(d => d.DepartmentId == department.DepartmentId);
-
-        return CreatedAtAction(
-            nameof(GetDepartment),
-            new { id = department.DepartmentId },
-            response
-        );
+            message = "Department name and code are required."
+        });
     }
+
+    var departmentName = dto.DepartmentName.Trim();
+    var departmentCode = dto.DepartmentCode.Trim().ToUpperInvariant();
+
+    bool codeExists = await _context.Departments
+        .AnyAsync(d => d.DepartmentCode == departmentCode);
+
+    if (codeExists)
+    {
+        return Conflict(new
+        {
+            message = "Department code already exists."
+        });
+    }
+
+    var department = new Department
+    {
+        DepartmentName = departmentName,
+        DepartmentCode = departmentCode,
+        Description = dto.Description?.Trim(),
+        IsActive = dto.IsActive
+    };
+
+    try
+    {
+        _context.Departments.Add(department);
+        await _context.SaveChangesAsync();
+    }
+    catch (DbUpdateException ex)
+    {
+        Console.WriteLine("DEPARTMENT DATABASE ERROR:");
+        Console.WriteLine(ex.ToString());
+
+        return StatusCode(500, new
+        {
+            message = "Database error while creating department."
+        });
+    }
+
+    var response = await GetDepartmentResponseQuery()
+        .FirstAsync(d => d.DepartmentId == department.DepartmentId);
+
+    return CreatedAtAction(
+        nameof(GetDepartment),
+        new { id = department.DepartmentId },
+        response
+    );
+}
+
     // PUT: api/departments/1
 [Authorize(Roles = "Admin")]
 [HttpPut("{id:int}")]

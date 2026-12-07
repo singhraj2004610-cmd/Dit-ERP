@@ -62,14 +62,60 @@ public class NoticeService : INoticeService
         {
             query = query.Include(n => n.ReadStatuses);
         }
-        else if (actor.Role == NoticeActorRole.Teacher)
-        {
-            int teacherId = actor.TeacherId!.Value;
+       
+else if (actor.Role == NoticeActorRole.Teacher)
+{
+    int teacherId = actor.TeacherId!.Value;
+    DateTime now = DateTime.UtcNow;
 
-            query = query
-                .Include(n => n.ReadStatuses)
-                .Where(n => n.CreatedByTeacherId == teacherId);
-        }
+    // Get the teacher's active department.
+    var teacher = await _context.Teachers
+        .AsNoTracking()
+        .Where(t => t.Id == teacherId && t.IsActive)
+        .Select(t => new
+        {
+            t.Id,
+            t.DepartmentId
+        })
+        .FirstOrDefaultAsync();
+
+    if (teacher == null)
+    {
+        throw new InvalidOperationException(
+            "Teacher does not exist or is inactive.");
+    }
+
+    query = query
+        .Include(n => n.ReadStatuses)
+        .Where(n =>
+            // Preserve access to notices created by this teacher.
+            n.CreatedByTeacherId == teacherId ||
+
+            // Retrieve published notices addressed to this teacher.
+            (
+                n.Status == "Published" &&
+                (n.TargetAudience == "Teachers" ||
+                 n.TargetAudience == "Both") &&
+
+                (!n.ScheduledAt.HasValue ||
+                 n.ScheduledAt.Value <= now) &&
+
+                (!n.ExpiresAt.HasValue ||
+                 n.ExpiresAt.Value > now) &&
+
+                n.Recipients.Any(r =>
+                    // All teachers.
+                    (r.RecipientType == "Teachers" &&
+                     r.RecipientReferenceId == null) ||
+
+                    // Teachers belonging to this department.
+                    (r.RecipientType == "TeacherDepartment" &&
+                     r.RecipientReferenceId == teacher.DepartmentId)
+                )
+            )
+        );
+}
+
         else
         {
             int studentId = actor.StudentId!.Value;
@@ -177,14 +223,60 @@ public class NoticeService : INoticeService
         {
             query = query.Include(n => n.ReadStatuses);
         }
-        else if (actor.Role == NoticeActorRole.Teacher)
-        {
-            int teacherId = actor.TeacherId!.Value;
+      
+else if (actor.Role == NoticeActorRole.Teacher)
+{
+    int teacherId = actor.TeacherId!.Value;
+    DateTime now = DateTime.UtcNow;
 
-            query = query
-                .Include(n => n.ReadStatuses)
-                .Where(n => n.CreatedByTeacherId == teacherId);
-        }
+    // Get the teacher's active department.
+    var teacher = await _context.Teachers
+        .AsNoTracking()
+        .Where(t => t.Id == teacherId && t.IsActive)
+        .Select(t => new
+        {
+            t.Id,
+            t.DepartmentId
+        })
+        .FirstOrDefaultAsync();
+
+    if (teacher == null)
+    {
+        throw new InvalidOperationException(
+            "Teacher does not exist or is inactive.");
+    }
+
+    query = query
+        .Include(n => n.ReadStatuses)
+        .Where(n =>
+            // Preserve access to notices created by this teacher.
+            n.CreatedByTeacherId == teacherId ||
+
+            // Retrieve published notices addressed to this teacher.
+            (
+                n.Status == "Published" &&
+                (n.TargetAudience == "Teachers" ||
+                 n.TargetAudience == "Both") &&
+
+                (!n.ScheduledAt.HasValue ||
+                 n.ScheduledAt.Value <= now) &&
+
+                (!n.ExpiresAt.HasValue ||
+                 n.ExpiresAt.Value > now) &&
+
+                n.Recipients.Any(r =>
+                    // All teachers.
+                    (r.RecipientType == "Teachers" &&
+                     r.RecipientReferenceId == null) ||
+
+                    // Teachers belonging to this department.
+                    (r.RecipientType == "TeacherDepartment" &&
+                     r.RecipientReferenceId == teacher.DepartmentId)
+                )
+            )
+        );
+}
+
         else
         {
             int studentId = actor.StudentId!.Value;

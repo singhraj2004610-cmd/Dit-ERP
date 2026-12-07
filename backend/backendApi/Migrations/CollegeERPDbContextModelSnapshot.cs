@@ -176,7 +176,10 @@ namespace backendApi.Migrations
             modelBuilder.Entity("backendApi.Models.Department", b =>
                 {
                     b.Property<int>("DepartmentId")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DepartmentId"));
 
                     b.Property<string>("DepartmentCode")
                         .IsRequired()

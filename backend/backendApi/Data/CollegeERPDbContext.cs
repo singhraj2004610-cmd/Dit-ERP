@@ -35,6 +35,11 @@ public DbSet<NoticeAttachment> NoticeAttachments => Set<NoticeAttachment>();
     {
         base.OnModelCreating(modelBuilder);
 
+        // Department identity configuration
+modelBuilder.Entity<Department>()
+    .Property(d => d.DepartmentId)
+    .UseIdentityColumn();
+
         // Unique identifiers
         modelBuilder.Entity<Teacher>()
             .HasIndex(t => t.EmployeeId)
