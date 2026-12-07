@@ -12,9 +12,11 @@ export const faculty = {
 };
 
 export const courses = [
-  { code: "CSF301", name: "Data Structures", section: "CSE-A", sem: 3, credits: 4 },
-  { code: "CSF301", name: "Data Structures", section: "CSE-B", sem: 3, credits: 4 },
-  { code: "CSF402", name: "Database Management Systems", section: "CSE-A", sem: 5, credits: 4 },
+  { code: "CHF101", name: "Engineering Chemistry", section: "CSE-A", sem: 1, credits: 5 },
+  { code: "CSF101", name: "Programming for Problem Solving", section: "CSE-A", sem: 1, credits: 4 },
+  { code: "LAF181", name: "Professional Communication", section: "CSE-A", sem: 1, credits: 3 },
+  { code: "MAF101", name: "Engineering Mathematics", section: "CSE-A", sem: 1, credits: 4 },
+  { code: "MEF102", name: "Engineering Graphics", section: "CSE-A", sem: 1, credits: 4 },
 ];
 
 const names = [
@@ -33,19 +35,21 @@ export const students = names.map((name, i) => ({
 }));
 
 export const todayClasses = [
-  { time: "09:00 - 09:50", code: "CSF301", name: "Data Structures", section: "CSE-A", room: "A-101", marked: true },
-  { time: "11:00 - 11:50", code: "CSF402", name: "Database Management Systems", section: "CSE-A", room: "B-204", marked: false },
-  { time: "02:00 - 02:50", code: "CSF301", name: "Data Structures", section: "CSE-B", room: "A-103", marked: false },
+  { time: "09:00 - 09:50", code: "CHF101", name: "Engineering Chemistry", section: "CSE-A", room: "A-101", marked: true },
+  { time: "10:00 - 10:50", code: "CSF101", name: "Programming for Problem Solving", section: "CSE-A", room: "B-204", marked: false },
+  { time: "11:00 - 11:50", code: "LAF181", name: "Professional Communication", section: "CSE-A", room: "A-103", marked: false },
+  { time: "02:00 - 02:50", code: "MAF101", name: "Engineering Mathematics", section: "CSE-A", room: "A-102", marked: false },
+  { time: "03:00 - 03:50", code: "MEF102", name: "Engineering Graphics", section: "CSE-A", room: "A-203", marked: false },
 ];
 
 export const weeklyTimetable = [
-  { day: "Mon", slots: ["CSF301 (CSE-A)", "—", "CSF402 (CSE-A)", "—"] },
-  { day: "Tue", slots: ["—", "CSF301 (CSE-B)", "—", "CSF402 (CSE-A)"] },
-  { day: "Wed", slots: ["CSF301 (CSE-A)", "CSF402 (CSE-A)", "—", "CSF301 (CSE-B)"] },
-  { day: "Thu", slots: ["—", "—", "CSF301 (CSE-B)", "—"] },
-  { day: "Fri", slots: ["CSF402 (CSE-A)", "CSF301 (CSE-A)", "—", "—"] },
+  { day: "Mon", slots: ["CHF101 (CSE-A)", "CSF101 (CSE-A)", "MAF101 (CSE-A)", "—"] },
+  { day: "Tue", slots: ["CHF101 (CSE-A)", "—", "LAF181 (CSE-A)", "MAF101 (CSE-A)"] },
+  { day: "Wed", slots: ["CSF101 (CSE-A)", "MEF102 (CSE-B)", "-", "-"] },
+  { day: "Thu", slots: ["MAF101 (CSE-A)", "—", "CSF101 (CSE-A)", "—"] },
+  { day: "Fri", slots: ["-", "CHF101 (CSE-A)", "—", "LAF181 (CSE-A)"] },
 ];
-export const periods = ["09:00", "11:00", "02:00", "03:00"];
+export const periods = ["09:00", "10:00", "11:00", "02:00", "03:00"];
 
 export const notices = [
   { title: "Mid-semester exam schedule released", date: "24 Nov 2026" },

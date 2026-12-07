@@ -71,22 +71,29 @@ function StudentDashboard({ user, onLogout }) {
       user={user}
       onLogout={onLogout}
       pageLabels={pageLabels}
-      renderSidebar={({ onSelectPage, openDropdown, onToggle, searchQuery }) => (
+      renderSidebar={({
+        onSelectPage,
+        openDropdown,
+        onToggle,
+        searchQuery,
+      }) => (
         <>
-          {[DropDown1, DropDown2, DropDown3, DropDown4, DropDown5].map((DD, i) => (
-            <DD
-              key={i}
-              onSelectPage={onSelectPage}
-              isOpen={openDropdown === i + 1}
-              onToggle={() => onToggle(i + 1)}
-              searchQuery={searchQuery}
-            />
-          ))}
+          {[DropDown1, DropDown2, DropDown3, DropDown4, DropDown5].map(
+            (DD, i) => (
+              <DD
+                key={i}
+                onSelectPage={onSelectPage}
+                isOpen={openDropdown === i + 1}
+                onToggle={() => onToggle(i + 1)}
+                searchQuery={searchQuery}
+              />
+            ),
+          )}
         </>
       )}
       renderPage={(activePage) => {
         const Page = pages[activePage];
-        return Page ? <Page /> : null;
+        return Page ? <Page user={user} /> : null;
       }}
     />
   );

@@ -77,7 +77,12 @@ function DDashboard({ user, onLogout }) {
       user={user}
       onLogout={onLogout}
       pageLabels={pageLabels}
-      renderSidebar={({ onSelectPage, openDropdown, onToggle, searchQuery }) => (
+      renderSidebar={({
+        onSelectPage,
+        openDropdown,
+        onToggle,
+        searchQuery,
+      }) => (
         <>
           {menus.map((m, i) => (
             <DeptDropDown
@@ -93,10 +98,19 @@ function DDashboard({ user, onLogout }) {
           ))}
         </>
       )}
+      
       renderPage={(activePage, onSelectPage) => {
-        if (activePage === "dashboard") return <FacultyDashboard onSelectPage={onSelectPage} />;
+        if (activePage === "dashboard") {
+          return (
+            <FacultyDashboard
+              user={user}
+              onSelectPage={onSelectPage}
+            />
+          );
+        }
+
         const Page = pages[activePage];
-        return Page ? <Page /> : null;
+        return Page ? <Page user={user} /> : null;
       }}
     />
   );

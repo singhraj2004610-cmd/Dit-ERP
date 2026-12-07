@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import logo from "../../assets/Ditlogo.png";
 
 // Shared shell used by every role (student, department, ...).
@@ -10,6 +10,39 @@ import logo from "../../assets/Ditlogo.png";
 //   renderPage    -> (activePage, onSelectPage) => JSX
 function TopHeader({ user, onLogout, pageLabels, renderSidebar, renderPage }) {
   const [activePage, setActivePage] = useState("dashboard");
+  useEffect(() => {
+    if (!user?.token) return;
+
+    let isMounted = true;
+
+    const validateSession = async () => {
+      try {
+        const response = await fetch("http://localhost:5122/api/auth/me", {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${user.token}`,
+          },
+        });
+
+        if (response.status === 401 && isMounted) {
+          onLogout();
+        }
+      } catch (error) {
+        console.error("Session validation error:", error);
+      }
+    };
+
+    // Validate immediately when the dashboard opens.
+    validateSession();
+
+    // Validate again every 30 seconds.
+    const intervalId = setInterval(validateSession, 30000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+    };
+  }, [user?.token, onLogout]);
 
   const [openedPages, setOpenedPages] = useState(["dashboard"]);
 

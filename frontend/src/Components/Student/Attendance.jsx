@@ -23,51 +23,43 @@ import {
 const AttendanceData = [
   {
     sno: 1,
-    coursename: "Physics",
-    code: "PYF101",
+    coursename: "Engineering Chemistry",
+    code: "CHF101",
     today: "present",
     classes: 60,
     present: 51,
   },
   {
     sno: 2,
-    coursename: "Chemestry",
-    code: "PYF102",
+    coursename: "Programming for Problem Solving",
+    code: "CSF101",
     today: "present",
     classes: 55,
     present: 40,
   },
   {
     sno: 3,
-    coursename: "Math",
-    code: "MAF101",
+    coursename: "Professional Communication",
+    code: "LAF181",
     today: "present",
     classes: 50,
     present: 30,
   },
   {
     sno: 4,
-    coursename: "English",
+    coursename: "Engineering Mathematics 1",
     code: "MAF101",
     today: "present",
-    classes: 50,
-    present: 30,
+    classes: 58,
+    present: 55,
   },
   {
     sno: 5,
-    coursename: "C",
-    code: "MAF101",
+    coursename: "Engineering Graphics",
+    code: "MEF102",
     today: "present",
-    classes: 50,
-    present: 30,
-  },
-  {
-    sno: 6,
-    coursename: "graphics",
-    code: "MAF101",
-    today: "present",
-    classes: 50,
-    present: 30,
+    classes: 57,
+    present: 52,
   },
 ];
 
@@ -109,7 +101,7 @@ export default function Attendance() {
 
   const kpiCards = [
     {
-      label: "Total Courses",
+      label: "Enrolled Courses",
       value: String(totalCourses).padStart(2, "0"),
       bg: "bg-indigo-950",
       icon: <BookOpen className="text-indigo-950" />,

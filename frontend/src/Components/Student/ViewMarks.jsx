@@ -6,10 +6,10 @@ export default function ViewMarks({ course, onClose }) {
 
   const Marksdata = [
     { cn: "Continuous Lab Assessments", cm: 10, w: 10, obm: 8, wm: 8 },
-    { cn: "MID TERM", cm: 10, w: 10, obm: 8, wm: 8 },
-    { cn: "Mini Project", cm: 10, w: 10, obm: 8, wm: 8 },
-    { cn: "Quiz", cm: 10, w: 10, obm: 8, wm: 8 },
-    { cn: "End Term", cm: 10, w: 10, obm: 8, wm: 8 },
+    { cn: "MID TERM", cm: 50, w: 20, obm: 17, wm: 6.8 },
+    { cn: "Mini Project", cm: 10, w: 10, obm: 7, wm: 7 },
+    { cn: "Quiz", cm: 20, w: 20, obm: 10, wm: 10 },
+    { cn: "End Term", cm: 100, w: 40, obm: 30, wm: 12 },
   ];
 
   const cutoffdata = [

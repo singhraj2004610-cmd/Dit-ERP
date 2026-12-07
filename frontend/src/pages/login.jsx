@@ -1,44 +1,69 @@
 import { useState } from "react";
 
-// Temporary hardcoded users (replace with .NET API call later)
-const USERS = [
-  {
-    email: "student@dit.edu.in",
-    password: "12345",
-    role: "student",
-    name: "RAJABABU PATEL",
-    id: "1000019238",
-  },
-  {
-    email: "department@dit.edu.in",
-    password: "12345",
-    role: "department",
-    name: "DR. SAMPLE FACULTY",
-    id: "EMP1001",
-  },
-];
-
 const OutLook = ({ onSelectPage, onLoginSuccess }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
 
-    const found = USERS.find(
-      (u) => u.email === email.trim().toLowerCase() && u.password === password
-    );
-
-    if (!found) {
-      setError("Invalid email or password");
-      return;
-    }
-
     setError("");
-    // Never pass the password up to the parent
-    const { password: _password, ...user } = found;
-    onLoginSuccess(user);
+    setIsLoading(true);
+
+    try {
+      const response = await fetch(
+        "http://localhost:5122/api/auth/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || "Invalid email or password.");
+        return;
+      }
+
+      const roleMap = {
+        Admin: "admin",
+        Teacher: "department",
+        Student: "student",
+      };
+
+      const mappedRole = roleMap[data.role];
+
+      if (!mappedRole) {
+        setError("Your account has an unsupported role.");
+        return;
+      }
+
+      onLoginSuccess({
+        role: mappedRole,
+        name: data.name,
+        email: data.email,
+        id: data.displayId,
+        userId: data.userId,
+        token: data.token,
+        expiresAt: data.expiresAt,
+        teacherId: data.teacherId,
+        studentId: data.studentId,
+      });
+    } catch (err) {
+      console.error("Login error:", err);
+      setError("Unable to connect to the server. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -73,14 +98,16 @@ const OutLook = ({ onSelectPage, onLoginSuccess }) => {
 
       <button
         type="submit"
-        className="bg-blue-950 text-white p-3 rounded-lg hover:bg-blue-800"
+        disabled={isLoading}
+        className="bg-blue-950 text-white p-3 rounded-lg hover:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed"
       >
-        Login
+        {isLoading ? "Logging in..." : "Login"}
       </button>
 
       <button
         type="button"
         onClick={onSelectPage}
+        disabled={isLoading}
         className="bg-gray-200 text-gray-800 p-3 rounded-lg hover:bg-gray-300"
       >
         Cancel

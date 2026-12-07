@@ -1,0 +1,378 @@
+
+using Microsoft.EntityFrameworkCore;
+using backendApi.Models;
+
+namespace backendApi.Data;
+
+public class CollegeERPDbContext : DbContext
+{
+    public CollegeERPDbContext(
+        DbContextOptions<CollegeERPDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Teacher> Teachers => Set<Teacher>();
+    public DbSet<Section> Sections => Set<Section>();
+    public DbSet<Student> Students => Set<Student>();
+    public DbSet<Course> Courses => Set<Course>();
+    public DbSet<ClassAssignment> ClassAssignments => Set<ClassAssignment>();
+    public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<Assessment> Assessments => Set<Assessment>();
+    public DbSet<Mark> Marks => Set<Mark>();
+    public DbSet<Timetable> Timetables => Set<Timetable>();
+public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
+public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>();
+
+    public DbSet<Notice> Notices => Set<Notice>();
+public DbSet<NoticeRecipient> NoticeRecipients => Set<NoticeRecipient>();
+public DbSet<NoticeReadStatus> NoticeReadStatuses => Set<NoticeReadStatus>();
+public DbSet<NoticeAttachment> NoticeAttachments => Set<NoticeAttachment>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // Unique identifiers
+        modelBuilder.Entity<Teacher>()
+            .HasIndex(t => t.EmployeeId)
+            .IsUnique();
+
+        modelBuilder.Entity<Section>()
+            .HasIndex(s => s.Code)
+            .IsUnique();
+
+            modelBuilder.Entity<Student>()
+    .HasIndex(s => s.RollNumber)
+    .IsUnique();
+
+     modelBuilder.Entity<Student>()
+    .HasIndex(s => s.SapId)
+    .IsUnique()
+    .HasFilter("[SapId] IS NOT NULL");
+
+        modelBuilder.Entity<Course>()
+            .HasIndex(c => c.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<Department>()
+            .HasIndex(d => d.DepartmentCode)
+            .IsUnique();
+
+        // Department relationships
+        modelBuilder.Entity<Teacher>()
+            .HasOne(t => t.Department)
+            .WithMany(d => d.Teachers)
+            .HasForeignKey(t => t.DepartmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Course>()
+            .HasOne(c => c.Department)
+            .WithMany(d => d.Courses)
+            .HasForeignKey(c => c.DepartmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Section>()
+            .HasOne(s => s.Department)
+            .WithMany(d => d.Sections)
+            .HasForeignKey(s => s.DepartmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Ensure the HOD belongs to the same department.
+        modelBuilder.Entity<Teacher>()
+            .HasAlternateKey(t => new { t.Id, t.DepartmentId });
+
+        modelBuilder.Entity<Department>()
+            .HasOne(d => d.HODTeacher)
+            .WithOne(t => t.HeadedDepartment)
+            .HasForeignKey<Department>(
+                d => new { d.HODTeacherId, d.DepartmentId })
+            .HasPrincipalKey<Teacher>(
+                t => new { t.Id, t.DepartmentId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // A teacher can be HOD of only one department.
+        modelBuilder.Entity<Department>()
+            .HasIndex(d => d.HODTeacherId)
+            .IsUnique()
+            .HasFilter("[HODTeacherId] IS NOT NULL");
+
+        // One teacher per course per section
+        modelBuilder.Entity<ClassAssignment>()
+            .HasIndex(a => new { a.CourseId, a.SectionId })
+            .IsUnique();
+
+        // Attendance session uniqueness
+        modelBuilder.Entity<AttendanceSession>()
+            .HasIndex(a => new
+            {
+                a.ClassAssignmentId,
+                a.AttendanceDate,
+                a.Period
+            })
+            .IsUnique();
+
+        // One attendance record per student per session
+        modelBuilder.Entity<AttendanceRecord>()
+            .HasIndex(a => new
+            {
+                a.AttendanceSessionId,
+                a.StudentId
+            })
+            .IsUnique();
+
+        // One assessment name per class assignment
+        modelBuilder.Entity<Assessment>()
+            .HasIndex(a => new
+            {
+                a.ClassAssignmentId,
+                a.Name
+            })
+            .IsUnique();
+
+        // One mark per student per assessment
+        modelBuilder.Entity<Mark>()
+            .HasIndex(m => new
+            {
+                m.AssessmentId,
+                m.StudentId
+            })
+            .IsUnique();
+
+        // Decimal precision
+        modelBuilder.Entity<Assessment>()
+            .Property(a => a.MaximumMarks)
+            .HasPrecision(8, 2);
+
+        modelBuilder.Entity<Mark>()
+            .Property(m => m.ObtainedMarks)
+            .HasPrecision(8, 2);
+
+        // Student relationship
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.Section)
+            .WithMany(s => s.Students)
+            .HasForeignKey(s => s.SectionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // ClassAssignment relationships
+        modelBuilder.Entity<ClassAssignment>()
+            .HasOne(a => a.Teacher)
+            .WithMany(t => t.ClassAssignments)
+            .HasForeignKey(a => a.TeacherId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ClassAssignment>()
+            .HasOne(a => a.Course)
+            .WithMany(c => c.ClassAssignments)
+            .HasForeignKey(a => a.CourseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ClassAssignment>()
+            .HasOne(a => a.Section)
+            .WithMany(s => s.ClassAssignments)
+            .HasForeignKey(a => a.SectionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Timetable relationship
+        modelBuilder.Entity<Timetable>()
+            .HasOne(t => t.ClassAssignment)
+            .WithMany(a => a.Timetables)
+            .HasForeignKey(t => t.ClassAssignmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Timetable time validation
+        modelBuilder.Entity<Timetable>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_Timetable_EndTime_After_StartTime",
+                "[EndTime] > [StartTime]"));
+
+        // Prevent duplicate timetable entries for the same assignment
+        modelBuilder.Entity<Timetable>()
+            .HasIndex(t => new
+            {
+                t.ClassAssignmentId,
+                t.DayOfWeek,
+                t.StartTime
+            })
+            .IsUnique();
+
+        // AttendanceSession relationship
+        modelBuilder.Entity<AttendanceSession>()
+            .HasOne(a => a.ClassAssignment)
+            .WithMany(c => c.AttendanceSessions)
+            .HasForeignKey(a => a.ClassAssignmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // AttendanceRecord relationships
+        modelBuilder.Entity<AttendanceRecord>()
+            .HasOne(a => a.AttendanceSession)
+            .WithMany(s => s.AttendanceRecords)
+            .HasForeignKey(a => a.AttendanceSessionId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AttendanceRecord>()
+            .HasOne(a => a.Student)
+            .WithMany(s => s.AttendanceRecords)
+            .HasForeignKey(a => a.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Assessment relationship
+        modelBuilder.Entity<Assessment>()
+            .HasOne(a => a.ClassAssignment)
+            .WithMany(c => c.Assessments)
+            .HasForeignKey(a => a.ClassAssignmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Mark relationships
+        modelBuilder.Entity<Mark>()
+            .HasOne(m => m.Assessment)
+            .WithMany(a => a.Marks)
+            .HasForeignKey(m => m.AssessmentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Mark>()
+            .HasOne(m => m.Student)
+            .WithMany(s => s.Marks)
+            .HasForeignKey(m => m.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+
+        // Notice: Teacher who created the notice
+        modelBuilder.Entity<Notice>()
+            .HasOne(n => n.CreatedByTeacher)
+            .WithMany()
+            .HasForeignKey(n => n.CreatedByTeacherId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // NoticeRecipient relationship
+        modelBuilder.Entity<NoticeRecipient>()
+            .HasOne(r => r.Notice)
+            .WithMany(n => n.Recipients)
+            .HasForeignKey(r => r.NoticeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Prevent duplicate recipient targets for the same notice
+        modelBuilder.Entity<NoticeRecipient>()
+            .HasIndex(r => new
+            {
+                r.NoticeId,
+                r.RecipientType,
+                r.RecipientReferenceId
+            })
+            .IsUnique();
+
+            // Prevent duplicate general audience targets.
+modelBuilder.Entity<NoticeRecipient>()
+    .HasIndex(r => new
+    {
+        r.NoticeId,
+        r.RecipientType
+    })
+    .IsUnique()
+    .HasFilter("[RecipientReferenceId] IS NULL");
+
+        // NoticeReadStatus: Notice relationship
+        modelBuilder.Entity<NoticeReadStatus>()
+            .HasOne(r => r.Notice)
+            .WithMany(n => n.ReadStatuses)
+            .HasForeignKey(r => r.NoticeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // NoticeReadStatus: Teacher relationship
+        modelBuilder.Entity<NoticeReadStatus>()
+            .HasOne(r => r.Teacher)
+            .WithMany()
+            .HasForeignKey(r => r.TeacherId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // NoticeReadStatus: Student relationship
+        modelBuilder.Entity<NoticeReadStatus>()
+            .HasOne(r => r.Student)
+            .WithMany()
+            .HasForeignKey(r => r.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Each read-status record must belong to exactly one recipient.
+        modelBuilder.Entity<NoticeReadStatus>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_NoticeReadStatuses_ExactlyOneRecipient",
+                "(CASE WHEN [TeacherId] IS NOT NULL THEN 1 ELSE 0 END + " +
+                "CASE WHEN [StudentId] IS NOT NULL THEN 1 ELSE 0 END) = 1"));
+
+        // Prevent duplicate teacher read-status records.
+        modelBuilder.Entity<NoticeReadStatus>()
+            .HasIndex(r => new { r.NoticeId, r.TeacherId })
+            .IsUnique()
+            .HasFilter("[TeacherId] IS NOT NULL");
+
+        // Prevent duplicate student read-status records.
+        modelBuilder.Entity<NoticeReadStatus>()
+            .HasIndex(r => new { r.NoticeId, r.StudentId })
+            .IsUnique()
+            .HasFilter("[StudentId] IS NOT NULL");
+
+        // NoticeAttachment relationship
+        modelBuilder.Entity<NoticeAttachment>()
+            .HasOne(a => a.Notice)
+            .WithMany(n => n.Attachments)
+            .HasForeignKey(a => a.NoticeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Validate attachment size: maximum 10 MB.
+        modelBuilder.Entity<NoticeAttachment>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_NoticeAttachments_FileSize",
+                "[FileSize] > 0 AND [FileSize] <= 10485760"));
+
+                // UserAccount configuration
+modelBuilder.Entity<UserAccount>()
+    .HasIndex(u => u.NormalizedEmail)
+    .IsUnique();
+
+    // EmailOutbox configuration
+modelBuilder.Entity<EmailOutbox>()
+    .HasIndex(e => new
+    {
+        e.Status,
+        e.NextAttemptAtUtc
+    });
+
+modelBuilder.Entity<UserAccount>()
+    .HasIndex(u => u.TeacherId)
+    .IsUnique()
+    .HasFilter("[TeacherId] IS NOT NULL");
+
+modelBuilder.Entity<UserAccount>()
+    .HasIndex(u => u.StudentId)
+    .IsUnique()
+    .HasFilter("[StudentId] IS NOT NULL");
+
+// Teacher account relationship
+modelBuilder.Entity<UserAccount>()
+    .HasOne(u => u.Teacher)
+    .WithMany()
+    .HasForeignKey(u => u.TeacherId)
+    .OnDelete(DeleteBehavior.Restrict);
+
+// Student account relationship
+modelBuilder.Entity<UserAccount>()
+    .HasOne(u => u.Student)
+    .WithMany()
+    .HasForeignKey(u => u.StudentId)
+    .OnDelete(DeleteBehavior.Restrict);
+
+// Validate account role and linked profile.
+modelBuilder.Entity<UserAccount>()
+    .ToTable(t => t.HasCheckConstraint(
+        "CK_UserAccounts_RoleProfile",
+        "([Role] = 'Admin' AND [TeacherId] IS NULL AND [StudentId] IS NULL) OR " +
+        "([Role] = 'Teacher' AND [TeacherId] IS NOT NULL AND [StudentId] IS NULL) OR " +
+        "([Role] = 'Student' AND [TeacherId] IS NULL AND [StudentId] IS NOT NULL)"
+    ));
+
+    }
+
+}
