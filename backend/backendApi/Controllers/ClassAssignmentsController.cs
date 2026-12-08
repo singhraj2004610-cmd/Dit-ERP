@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -96,30 +97,30 @@ public class ClassAssignmentsController : ControllerBase
     }
 
     // GET: api/classassignments/my
-[Authorize(Roles = "Teacher")]
-[HttpGet("my")]
-public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
-    GetMyAssignments()
-{
-    var teacherIdClaim = User.FindFirstValue("TeacherId");
-
-    if (!int.TryParse(teacherIdClaim, out var teacherId))
+    [Authorize(Roles = "Teacher")]
+    [HttpGet("my")]
+    public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
+        GetMyAssignments()
     {
-        return Unauthorized(new
+        var teacherIdClaim = User.FindFirstValue("TeacherId");
+
+        if (!int.TryParse(teacherIdClaim, out var teacherId))
         {
-            message = "Teacher identity not found in authentication token."
-        });
+            return Unauthorized(new
+            {
+                message = "Teacher identity not found in authentication token."
+            });
+        }
+
+        var assignments = await GetAssignmentResponseQuery()
+            .Where(a =>
+                a.TeacherId == teacherId &&
+                _context.Sections.Any(s =>
+                    s.Id == a.SectionId && s.IsActive))
+            .ToListAsync();
+
+        return Ok(assignments);
     }
-
-    var assignments = await GetAssignmentResponseQuery()
-        .Where(a =>
-            a.TeacherId == teacherId &&
-            _context.Sections.Any(s =>
-                s.Id == a.SectionId && s.IsActive))
-        .ToListAsync();
-
-    return Ok(assignments);
-}
 
     // POST: api/classassignments
     [HttpPost]
@@ -142,7 +143,7 @@ public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
         {
             return Conflict(new
             {
-                message = "A teacher is already assigned to this course and section."
+                message = "A class assignment already exists for this course and section."
             });
         }
 
@@ -150,7 +151,8 @@ public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
         {
             TeacherId = dto.TeacherId,
             CourseId = dto.CourseId,
-            SectionId = dto.SectionId
+            SectionId = dto.SectionId,
+            AcademicTermId = dto.AcademicTermId
         };
 
         _context.ClassAssignments.Add(assignment);
@@ -202,13 +204,14 @@ public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
         {
             return Conflict(new
             {
-                message = "A teacher is already assigned to this course and section."
+                message = "A class assignment already exists for this course and section."
             });
         }
 
         assignment.TeacherId = dto.TeacherId;
         assignment.CourseId = dto.CourseId;
         assignment.SectionId = dto.SectionId;
+        assignment.AcademicTermId = dto.AcademicTermId;
 
         await _context.SaveChangesAsync();
 
@@ -257,7 +260,7 @@ public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
         });
     }
 
-    // Validate teacher, course, section and department relationship
+    // Validate teacher, course, section, academic term and department
     private async Task<ActionResult?> ValidateAssignment(
         ClassAssignmentRequestDto dto)
     {
@@ -310,6 +313,25 @@ public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
             });
         }
 
+        var academicTerm = await _context.AcademicTerms
+            .FirstOrDefaultAsync(t => t.Id == dto.AcademicTermId);
+
+        if (academicTerm == null)
+        {
+            return NotFound(new
+            {
+                message = "Academic term not found."
+            });
+        }
+
+        if (!academicTerm.IsActive)
+        {
+            return BadRequest(new
+            {
+                message = "Cannot assign a class to an inactive academic term."
+            });
+        }
+
         if (teacher.DepartmentId != course.DepartmentId)
         {
             return BadRequest(new
@@ -343,7 +365,12 @@ public async Task<ActionResult<IEnumerable<ClassAssignmentResponseDto>>>
                 SectionCode = a.Section.Code,
 
                 DepartmentId = a.Course.DepartmentId,
-                DepartmentName = a.Course.Department.DepartmentName
+                DepartmentName = a.Course.Department.DepartmentName,
+
+                AcademicTermId = a.AcademicTermId,
+                AcademicTermName = a.AcademicTerm != null
+                    ? a.AcademicTerm.Name
+                    : null
             });
     }
 }
