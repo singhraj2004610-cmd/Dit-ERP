@@ -172,20 +172,35 @@ function AdminDashboard({ user, onLogout }) {
         setAllSections(sectionsData);
 
         // Map students to frontend format.
-        setStudents(
-          studentsData.map((s) => ({
-            id: s.id,
-            sapId: s.sapId ?? "",
-            rollNumber: s.rollNumber ?? "",
-            fullName: s.fullName ?? "",
-            cemail: s.email ?? "",
-            personalEmail: s.personalEmail ?? "",
-            section: s.sectionCode ?? "",
-            sectionId: s.sectionId,
-            status: s.status ?? "Active",
-            department: "",
-          })),
-        );
+       setStudents(
+  studentsData.map((s) => ({
+    id: s.id,
+    sapId: s.sapId ?? "",
+    admissionNumber: s.admissionNumber ?? "",
+    rollNumber: s.rollNumber ?? "",
+    fullName: s.fullName ?? "",
+    fatherName: s.fatherName ?? "",
+    dateOfBirth: s.dateOfBirth ?? "",
+    gender: s.gender ?? "",
+    cemail: s.email ?? "",
+    email: s.email ?? "",
+    personalEmail: s.personalEmail ?? "",
+    mobileNumber: s.mobileNumber ?? "",
+    permanentAddress: s.permanentAddress ?? "",
+    admissionDate: s.admissionDate ?? "",
+    admissionBatchId: s.admissionBatchId ?? "",
+    admissionBatchName: s.admissionBatchName ?? "",
+    section: s.sectionCode ?? "",
+    sectionId: s.sectionId,
+    previousQualification: s.previousQualification ?? "",
+    previousInstitution: s.previousInstitution ?? "",
+    previousBoardUniversity: s.previousBoardUniversity ?? "",
+    previousEducationScore: s.previousEducationScore ?? null,
+    previousEducationScoreType: s.previousEducationScoreType ?? "",
+    status: s.status ?? "Active",
+    department: "",
+  })),
+);
 
         // Only active sections are used in existing dropdowns.
         const activeSections = sectionsData.filter(
@@ -198,6 +213,9 @@ function AdminDashboard({ user, onLogout }) {
           activeSections.map((section) => ({
             id: section.id,
             code: section.code,
+            departmentId: section.departmentId,
+            departmentName: section.departmentName,
+            isActive: section.isActive,
           })),
         );
 
@@ -637,17 +655,21 @@ function AdminDashboard({ user, onLogout }) {
               />
             );
 
-          case "manageStudents":
-            return (
-              <ManageStudents
-                user={user}
-                students={students}
-                setStudents={setStudents}
-                sections={sectionOptions}
-                loading={studentLoading}
-                error={studentError}
-              />
-            );
+         case "manageStudents":
+  return (
+    <ManageStudents
+      user={user}
+      students={students}
+      setStudents={setStudents}
+      sections={sectionOptions}
+      programs={programs}
+      admissionBatches={admissionBatches}
+      admissionBatchLoading={admissionBatchLoading}
+      admissionBatchError={admissionBatchError}
+      loading={studentLoading}
+      error={studentError}
+    />
+  );
 
           case "manageFaculty":
             return (
@@ -671,6 +693,10 @@ function AdminDashboard({ user, onLogout }) {
                 setFaculty={setFaculty}
                 sections={sectionOptions}
                 departments={departments}
+                programs={programs}
+                admissionBatches={admissionBatches}
+                admissionBatchLoading={admissionBatchLoading}
+                admissionBatchError={admissionBatchError}
                 loading={studentLoading || facultyLoading}
                 sectionLoading={sectionLoading}
                 departmentLoading={departmentLoading}
@@ -771,16 +797,16 @@ function AdminDashboard({ user, onLogout }) {
               />
             );
 
-            case "manageClassAssignments":
-  return (
-    <ManageClassAssignments
-      user={user}
-      faculty={faculty}
-      courses={courses}
-      sections={allSections}
-      academicTerms={academicTerms}
-    />
-  );
+          case "manageClassAssignments":
+            return (
+              <ManageClassAssignments
+                user={user}
+                faculty={faculty}
+                courses={courses}
+                sections={allSections}
+                academicTerms={academicTerms}
+              />
+            );
 
           case "manageSections":
             return (

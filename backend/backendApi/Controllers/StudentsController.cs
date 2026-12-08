@@ -1,4 +1,4 @@
-
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -25,27 +25,84 @@ public class StudentsController : ControllerBase
         _credentialEmailProtector = credentialEmailProtector;
     }
 
+    private static StudentResponseDto MapStudent(Student s)
+    {
+        return new StudentResponseDto
+        {
+            Id = s.Id,
+            SapId = s.SapId,
+            AdmissionNumber = s.AdmissionNumber,
+            RollNumber = s.RollNumber,
+            FullName = s.FullName,
+            FatherName = s.FatherName,
+            DateOfBirth = s.DateOfBirth,
+            Gender = s.Gender,
+            PersonalEmail = s.PersonalEmail,
+            MobileNumber = s.MobileNumber,
+            PermanentAddress = s.PermanentAddress,
+            ProfilePhotoPath = s.ProfilePhotoPath,
+            Email = s.Email,
+            AdmissionDate = s.AdmissionDate,
+            AdmissionBatchId = s.AdmissionBatchId,
+            AdmissionBatchName = s.AdmissionBatch?.Name,
+            ProgramName = s.AdmissionBatch?.Program?.Name,
+DepartmentName = s.AdmissionBatch?.Program?.Department?.DepartmentName,
+            SectionId = s.SectionId,
+            SectionCode = s.Section?.Code,
+            PreviousQualification = s.PreviousQualification,
+            PreviousInstitution = s.PreviousInstitution,
+            PreviousBoardUniversity = s.PreviousBoardUniversity,
+            PreviousEducationScore = s.PreviousEducationScore,
+            PreviousEducationScoreType = s.PreviousEducationScoreType,
+            Status = s.Status
+        };
+    }
+
+    // GET: api/Students/me
+[Authorize(Roles = "Student")]
+[HttpGet("me")]
+public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
+{
+    var studentIdClaim = User.FindFirstValue("StudentId");
+
+    if (!int.TryParse(studentIdClaim, out var studentId))
+    {
+        return Unauthorized(new
+        {
+            message = "Student ID is missing from the login token."
+        });
+    }
+
+    var student = await _context.Students
+        .AsNoTracking()
+        .Include(s => s.Section)
+       .Include(s => s.AdmissionBatch)
+    .ThenInclude(b => b!.Program)
+        .ThenInclude(p => p.Department)
+        .FirstOrDefaultAsync(s => s.Id == studentId);
+
+    if (student == null)
+    {
+        return NotFound(new
+        {
+            message = "Student profile not found."
+        });
+    }
+
+    return Ok(MapStudent(student));
+}
+
     // GET: api/Students
     [HttpGet]
     public async Task<ActionResult<IEnumerable<StudentResponseDto>>> GetStudents()
     {
         var students = await _context.Students
             .AsNoTracking()
-            .Select(s => new StudentResponseDto
-            {
-                Id = s.Id,
-                SapId = s.SapId ?? string.Empty,
-                RollNumber = s.RollNumber,
-                FullName = s.FullName,
-                Email = s.Email,
-                PersonalEmail = s.PersonalEmail,
-                SectionId = s.SectionId,
-                SectionCode = s.Section.Code,
-                Status = s.Status
-            })
+            .Include(s => s.Section)
+            .Include(s => s.AdmissionBatch)
             .ToListAsync();
 
-        return Ok(students);
+        return Ok(students.Select(MapStudent));
     }
 
     // GET: api/Students/5
@@ -54,25 +111,19 @@ public class StudentsController : ControllerBase
     {
         var student = await _context.Students
             .AsNoTracking()
-            .Where(s => s.Id == id)
-            .Select(s => new StudentResponseDto
-            {
-                Id = s.Id,
-                SapId = s.SapId ?? string.Empty,
-                RollNumber = s.RollNumber,
-                FullName = s.FullName,
-                Email = s.Email,
-                PersonalEmail = s.PersonalEmail,
-                SectionId = s.SectionId,
-                SectionCode = s.Section.Code,
-                Status = s.Status
-            })
-            .FirstOrDefaultAsync();
+            .Include(s => s.Section)
+            .Include(s => s.AdmissionBatch)
+            .FirstOrDefaultAsync(s => s.Id == id);
 
         if (student == null)
-            return NotFound(new { message = "Student not found." });
+        {
+            return NotFound(new
+            {
+                message = "Student not found."
+            });
+        }
 
-        return Ok(student);
+        return Ok(MapStudent(student));
     }
 
     // GET: api/Students/section/1
@@ -84,26 +135,21 @@ public class StudentsController : ControllerBase
             .AnyAsync(s => s.Id == sectionId);
 
         if (!sectionExists)
-            return NotFound(new { message = "Section not found." });
+        {
+            return NotFound(new
+            {
+                message = "Section not found."
+            });
+        }
 
         var students = await _context.Students
             .AsNoTracking()
+            .Include(s => s.Section)
+            .Include(s => s.AdmissionBatch)
             .Where(s => s.SectionId == sectionId)
-            .Select(s => new StudentResponseDto
-            {
-                Id = s.Id,
-                SapId = s.SapId ?? string.Empty,
-                RollNumber = s.RollNumber,
-                FullName = s.FullName,
-                Email = s.Email,
-                PersonalEmail = s.PersonalEmail,
-                SectionId = s.SectionId,
-                SectionCode = s.Section.Code,
-                Status = s.Status
-            })
             .ToListAsync();
 
-        return Ok(students);
+        return Ok(students.Select(MapStudent));
     }
 
     // POST: api/Students
@@ -112,14 +158,24 @@ public class StudentsController : ControllerBase
     public async Task<ActionResult<StudentResponseDto>> CreateStudent(
         StudentCreateRequestDto dto)
     {
+        // Trim input
         dto.SapId = dto.SapId.Trim();
+        dto.AdmissionNumber = dto.AdmissionNumber.Trim();
         dto.RollNumber = dto.RollNumber.Trim();
         dto.FullName = dto.FullName.Trim();
+        dto.FatherName = dto.FatherName?.Trim();
+        dto.Gender = dto.Gender.Trim();
         dto.PersonalEmail = dto.PersonalEmail.Trim();
+        dto.MobileNumber = dto.MobileNumber.Trim();
+        dto.PermanentAddress = dto.PermanentAddress.Trim();
 
-        string collegeEmail = $"{dto.SapId}@dit.edu.in";
-        string normalizedEmail = collegeEmail.ToUpperInvariant();
+        dto.PreviousQualification = dto.PreviousQualification?.Trim();
+        dto.PreviousInstitution = dto.PreviousInstitution?.Trim();
+        dto.PreviousBoardUniversity = dto.PreviousBoardUniversity?.Trim();
+        dto.PreviousEducationScoreType =
+            dto.PreviousEducationScoreType?.Trim();
 
+        // Check SAP ID
         bool sapIdExists = await _context.Students
             .AnyAsync(s => s.SapId == dto.SapId);
 
@@ -130,6 +186,82 @@ public class StudentsController : ControllerBase
                 message = "SAP ID already exists."
             });
         }
+
+        // Check Admission Number
+        bool admissionNumberExists = await _context.Students
+            .AnyAsync(s => s.AdmissionNumber == dto.AdmissionNumber);
+
+        if (admissionNumberExists)
+        {
+            return Conflict(new
+            {
+                message = "Admission number already exists."
+            });
+        }
+
+        // Check Roll Number
+        bool rollNumberExists = await _context.Students
+            .AnyAsync(s => s.RollNumber == dto.RollNumber);
+
+        if (rollNumberExists)
+        {
+            return Conflict(new
+            {
+                message = "Roll number already exists."
+            });
+        }
+
+        // Validate Admission Batch and its Program department
+        var admissionBatch = await _context.AdmissionBatches
+            .Where(b => b.Id == dto.AdmissionBatchId)
+            .Select(b => new
+            {
+                b.Id,
+                b.Name,
+                b.IsActive,
+                DepartmentId = b.Program.DepartmentId
+            })
+            .FirstOrDefaultAsync();
+
+        if (admissionBatch == null || !admissionBatch.IsActive)
+        {
+            return BadRequest(new
+            {
+                message = "Invalid or inactive Admission Batch."
+            });
+        }
+
+        // Validate Section and department relationship
+        var section = await _context.Sections
+            .Where(s => s.Id == dto.SectionId)
+            .Select(s => new
+            {
+                s.Id,
+                s.Code,
+                s.DepartmentId,
+                s.IsActive
+            })
+            .FirstOrDefaultAsync();
+
+        if (section == null || !section.IsActive)
+        {
+            return BadRequest(new
+            {
+                message = "Invalid or inactive Section."
+            });
+        }
+
+        if (section.DepartmentId != admissionBatch.DepartmentId)
+        {
+            return BadRequest(new
+            {
+                message = "The selected Section does not belong to the department of the selected Admission Batch's Program."
+            });
+        }
+
+        // Generate college email
+        string collegeEmail = $"{dto.SapId}@dit.edu.in";
+        string normalizedEmail = collegeEmail.ToUpperInvariant();
 
         bool emailExists = await _context.UserAccounts
             .AnyAsync(u => u.NormalizedEmail == normalizedEmail);
@@ -142,42 +274,36 @@ public class StudentsController : ControllerBase
             });
         }
 
-        bool rollNumberExists = await _context.Students
-            .AnyAsync(s => s.RollNumber == dto.RollNumber);
-
-        if (rollNumberExists)
-        {
-            return Conflict(new
-            {
-                message = "Roll number already exists."
-            });
-        }
-
-        bool sectionExists = await _context.Sections
-            .AnyAsync(s => s.Id == dto.SectionId);
-
-        if (!sectionExists)
-        {
-            return BadRequest(new
-            {
-                message = "Invalid Section ID."
-            });
-        }
-
+        // Generate initial password
         string initialPassword = Convert.ToBase64String(
             RandomNumberGenerator.GetBytes(24));
 
+        // Create student record
         var student = new Student
         {
             SapId = dto.SapId,
+            AdmissionNumber = dto.AdmissionNumber,
             RollNumber = dto.RollNumber,
-            FullName = dto.FullName,
+           FullName = dto.FullName,
+FatherName = dto.FatherName,
+DateOfBirth = dto.DateOfBirth,
+            Gender = dto.Gender,
             PersonalEmail = dto.PersonalEmail,
+            MobileNumber = dto.MobileNumber,
+            PermanentAddress = dto.PermanentAddress,
             Email = collegeEmail,
+            AdmissionDate = dto.AdmissionDate,
+            AdmissionBatchId = dto.AdmissionBatchId,
             SectionId = dto.SectionId,
+            PreviousQualification = dto.PreviousQualification,
+            PreviousInstitution = dto.PreviousInstitution,
+            PreviousBoardUniversity = dto.PreviousBoardUniversity,
+            PreviousEducationScore = dto.PreviousEducationScore,
+            PreviousEducationScoreType = dto.PreviousEducationScoreType,
             Status = "Active"
         };
 
+        // Create linked login account
         var userAccount = new UserAccount
         {
             LoginEmail = collegeEmail,
@@ -188,6 +314,7 @@ public class StudentsController : ControllerBase
             IsActive = true
         };
 
+        // Protect credentials for email delivery
         string encryptedPayload = _credentialEmailProtector.Protect(
             new CredentialEmailPayload
             {
@@ -207,6 +334,7 @@ public class StudentsController : ControllerBase
             NextAttemptAtUtc = DateTime.UtcNow
         };
 
+        // Save student, account and email together
         await using var transaction =
             await _context.Database.BeginTransactionAsync();
 
@@ -225,21 +353,9 @@ public class StudentsController : ControllerBase
             throw;
         }
 
-        var response = new StudentResponseDto
-        {
-            Id = student.Id,
-            SapId = student.SapId ?? string.Empty,
-            RollNumber = student.RollNumber,
-            FullName = student.FullName,
-            Email = student.Email,
-            PersonalEmail = student.PersonalEmail,
-            SectionId = student.SectionId,
-            SectionCode = await _context.Sections
-                .Where(s => s.Id == student.SectionId)
-                .Select(s => s.Code)
-                .FirstAsync(),
-            Status = student.Status
-        };
+        var response = MapStudent(student);
+        response.SectionCode = section.Code;
+        response.AdmissionBatchName = admissionBatch.Name;
 
         return CreatedAtAction(
             nameof(GetStudent),
@@ -254,29 +370,43 @@ public class StudentsController : ControllerBase
         int id,
         StudentRequestDto dto)
     {
-       var student = await _context.Students.FindAsync(id);
+        var student = await _context.Students
+            .FirstOrDefaultAsync(s => s.Id == id);
 
-if (student == null)
-{
-    return NotFound(new
-    {
-        message = "Student not found."
-    });
-}
+        if (student == null)
+        {
+            return NotFound(new
+            {
+                message = "Student not found."
+            });
+        }
 
-if (student.Status != "Active")
-{
-    return Conflict(new
-    {
-        message = "Cannot edit an inactive student. Reactivate the student first."
-    });
-}
+        if (student.Status != "Active")
+        {
+            return Conflict(new
+            {
+                message = "Cannot edit an inactive student. Reactivate the student first."
+            });
+        }
 
+        // Trim input
         dto.SapId = dto.SapId.Trim();
+        dto.AdmissionNumber = dto.AdmissionNumber.Trim();
         dto.RollNumber = dto.RollNumber.Trim();
-        dto.FullName = dto.FullName.Trim();
+       dto.FullName = dto.FullName.Trim();
+dto.FatherName = dto.FatherName?.Trim();
+dto.Gender = dto.Gender.Trim();
         dto.PersonalEmail = dto.PersonalEmail.Trim();
+        dto.MobileNumber = dto.MobileNumber.Trim();
+        dto.PermanentAddress = dto.PermanentAddress.Trim();
 
+        dto.PreviousQualification = dto.PreviousQualification?.Trim();
+        dto.PreviousInstitution = dto.PreviousInstitution?.Trim();
+        dto.PreviousBoardUniversity = dto.PreviousBoardUniversity?.Trim();
+        dto.PreviousEducationScoreType =
+            dto.PreviousEducationScoreType?.Trim();
+
+        // Check duplicate SAP ID
         bool duplicateSapId = await _context.Students
             .AnyAsync(s => s.SapId == dto.SapId && s.Id != id);
 
@@ -288,6 +418,21 @@ if (student.Status != "Active")
             });
         }
 
+        // Check duplicate Admission Number
+        bool duplicateAdmissionNumber = await _context.Students
+            .AnyAsync(s =>
+                s.AdmissionNumber == dto.AdmissionNumber &&
+                s.Id != id);
+
+        if (duplicateAdmissionNumber)
+        {
+            return Conflict(new
+            {
+                message = "Admission number already exists."
+            });
+        }
+
+        // Check duplicate Roll Number
         bool duplicateRollNumber = await _context.Students
             .AnyAsync(s => s.RollNumber == dto.RollNumber && s.Id != id);
 
@@ -299,17 +444,53 @@ if (student.Status != "Active")
             });
         }
 
-        bool sectionExists = await _context.Sections
-            .AnyAsync(s => s.Id == dto.SectionId);
+        // Validate Admission Batch
+        var admissionBatch = await _context.AdmissionBatches
+            .Where(b => b.Id == dto.AdmissionBatchId)
+            .Select(b => new
+            {
+                b.Id,
+                b.IsActive,
+                DepartmentId = b.Program.DepartmentId
+            })
+            .FirstOrDefaultAsync();
 
-        if (!sectionExists)
+        if (admissionBatch == null || !admissionBatch.IsActive)
         {
             return BadRequest(new
             {
-                message = "Invalid Section ID."
+                message = "Invalid or inactive Admission Batch."
             });
         }
 
+        // Validate Section
+        var section = await _context.Sections
+            .Where(s => s.Id == dto.SectionId)
+            .Select(s => new
+            {
+                s.Id,
+                s.DepartmentId,
+                s.IsActive
+            })
+            .FirstOrDefaultAsync();
+
+        if (section == null || !section.IsActive)
+        {
+            return BadRequest(new
+            {
+                message = "Invalid or inactive Section."
+            });
+        }
+
+        if (section.DepartmentId != admissionBatch.DepartmentId)
+        {
+            return BadRequest(new
+            {
+                message = "The selected Section does not belong to the department of the selected Admission Batch's Program."
+            });
+        }
+
+        // Find linked login account
         var userAccount = await _context.UserAccounts
             .FirstOrDefaultAsync(u => u.StudentId == id);
 
@@ -321,6 +502,7 @@ if (student.Status != "Active")
             });
         }
 
+        // Update college email if SAP ID changes
         string collegeEmail = $"{dto.SapId}@dit.edu.in";
         string normalizedEmail = collegeEmail.ToUpperInvariant();
 
@@ -337,13 +519,28 @@ if (student.Status != "Active")
             });
         }
 
+        // Update student details
         student.SapId = dto.SapId;
-        student.RollNumber = dto.RollNumber;
-        student.FullName = dto.FullName;
+        student.AdmissionNumber = dto.AdmissionNumber;
+       student.RollNumber = dto.RollNumber;
+student.FullName = dto.FullName;
+student.FatherName = dto.FatherName;
+student.DateOfBirth = dto.DateOfBirth;
+        student.Gender = dto.Gender;
         student.PersonalEmail = dto.PersonalEmail;
+        student.MobileNumber = dto.MobileNumber;
+        student.PermanentAddress = dto.PermanentAddress;
         student.Email = collegeEmail;
+        student.AdmissionDate = dto.AdmissionDate;
+        student.AdmissionBatchId = dto.AdmissionBatchId;
         student.SectionId = dto.SectionId;
+        student.PreviousQualification = dto.PreviousQualification;
+        student.PreviousInstitution = dto.PreviousInstitution;
+        student.PreviousBoardUniversity = dto.PreviousBoardUniversity;
+        student.PreviousEducationScore = dto.PreviousEducationScore;
+        student.PreviousEducationScoreType = dto.PreviousEducationScoreType;
 
+        // Update linked login email
         userAccount.LoginEmail = collegeEmail;
         userAccount.NormalizedEmail = normalizedEmail;
 

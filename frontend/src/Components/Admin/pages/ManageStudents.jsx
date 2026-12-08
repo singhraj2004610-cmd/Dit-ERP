@@ -1,12 +1,42 @@
+
 import { useState } from "react";
 
 const STUDENT_STATUSES = ["Active", "Graduated", "Transferred", "Withdrawn"];
+
+const EMPTY_FORM = {
+  sapId: "",
+  admissionNumber: "",
+  rollNumber: "",
+  fullName: "",
+  fatherName: "",
+  dateOfBirth: "",
+  gender: "",
+  personalEmail: "",
+  mobileNumber: "",
+  permanentAddress: "",
+  admissionDate: "",
+  admissionBatchId: "",
+  sectionId: "",
+  previousQualification: "",
+  previousInstitution: "",
+  previousBoardUniversity: "",
+  previousEducationScore: "",
+  previousEducationScoreType: "",
+};
+
+function dateValue(value) {
+  return value ? String(value).slice(0, 10) : "";
+}
 
 function ManageStudents({
   user,
   students = [],
   setStudents,
   sections = [],
+  programs = [],
+  admissionBatches = [],
+  admissionBatchLoading = false,
+  admissionBatchError = "",
   loading = false,
   error = "",
 }) {
@@ -15,14 +45,7 @@ function ManageStudents({
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null);
-
-  const [formData, setFormData] = useState({
-    sapId: "",
-    rollNumber: "",
-    fullName: "",
-    personalEmail: "",
-    sectionId: "",
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -63,24 +86,51 @@ function ManageStudents({
   };
 
   const getSectionCode = (sectionId) => {
-    const section = sections.find((s) => Number(s.id) === Number(sectionId));
+    const section = sections.find(
+      (s) => Number(s.id) === Number(sectionId),
+    );
 
     return section?.code || "";
   };
 
-const visible = students.filter((s) => {
-  const q = query.trim().toLowerCase();
+  const getAdmissionBatchName = (batchId) => {
+    const batch = admissionBatches.find(
+      (b) => Number(b.id) === Number(batchId),
+    );
 
-  return (
-    (sectionFilter === "All" || s.section === sectionFilter) &&
-    (!q ||
-      s.fullName?.toLowerCase().includes(q) ||
-      s.rollNumber?.toLowerCase().includes(q) ||
-      s.sapId?.toLowerCase().includes(q) ||
-      s.cemail?.toLowerCase().includes(q) ||
-      s.personalEmail?.toLowerCase().includes(q))
+    return batch?.name || "";
+  };
+
+  const selectedBatch = admissionBatches.find(
+    (batch) => Number(batch.id) === Number(formData.admissionBatchId),
   );
-});
+
+  const selectedProgram = programs.find(
+    (program) => Number(program.id) === Number(selectedBatch?.programId),
+  );
+
+  const availableSections = selectedProgram
+    ? sections.filter(
+        (section) =>
+          Number(section.departmentId) ===
+          Number(selectedProgram.departmentId),
+      )
+    : sections;
+
+  const visible = students.filter((student) => {
+    const q = query.trim().toLowerCase();
+
+    return (
+      (sectionFilter === "All" || student.section === sectionFilter) &&
+      (!q ||
+        student.fullName?.toLowerCase().includes(q) ||
+        student.rollNumber?.toLowerCase().includes(q) ||
+        student.sapId?.toLowerCase().includes(q) ||
+        student.admissionNumber?.toLowerCase().includes(q) ||
+        student.cemail?.toLowerCase().includes(q) ||
+        student.personalEmail?.toLowerCase().includes(q))
+    );
+  });
 
   const openEdit = (student) => {
     setActionError("");
@@ -90,10 +140,27 @@ const visible = students.filter((s) => {
 
     setFormData({
       sapId: student.sapId || "",
+      admissionNumber: student.admissionNumber || "",
       rollNumber: student.rollNumber || "",
       fullName: student.fullName || "",
+      fatherName: student.fatherName || "",
+      dateOfBirth: dateValue(student.dateOfBirth),
+      gender: student.gender || "",
       personalEmail: student.personalEmail || "",
-      sectionId: String(student.sectionId || ""),
+      mobileNumber: student.mobileNumber || "",
+      permanentAddress: student.permanentAddress || "",
+      admissionDate: dateValue(student.admissionDate),
+      admissionBatchId: student.admissionBatchId
+        ? String(student.admissionBatchId)
+        : "",
+      sectionId: student.sectionId ? String(student.sectionId) : "",
+      previousQualification: student.previousQualification || "",
+      previousInstitution: student.previousInstitution || "",
+      previousBoardUniversity: student.previousBoardUniversity || "",
+      previousEducationScore:
+        student.previousEducationScore ?? "",
+      previousEducationScoreType:
+        student.previousEducationScoreType || "",
     });
   };
 
@@ -103,6 +170,7 @@ const visible = students.filter((s) => {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === "admissionBatchId" ? { sectionId: "" } : {}),
     }));
   };
 
@@ -122,14 +190,23 @@ const visible = students.filter((s) => {
       return;
     }
 
-    if (
-      !formData.sapId.trim() ||
-      !formData.rollNumber.trim() ||
-      !formData.fullName.trim() ||
-      !formData.personalEmail.trim() ||
-      !formData.sectionId
-    ) {
-      setActionError("Please complete all required fields.");
+    const requiredFields = [
+      "sapId",
+      "admissionNumber",
+      "rollNumber",
+      "fullName",
+      "dateOfBirth",
+      "gender",
+      "personalEmail",
+      "mobileNumber",
+      "permanentAddress",
+      "admissionDate",
+      "admissionBatchId",
+      "sectionId",
+    ];
+
+    if (requiredFields.some((field) => !String(formData[field] ?? "").trim())) {
+      setActionError("Please complete all required student fields.");
       return;
     }
 
@@ -138,15 +215,48 @@ const visible = students.filter((s) => {
       return;
     }
 
+    const score =
+      formData.previousEducationScore === ""
+        ? null
+        : Number(formData.previousEducationScore);
+
+    if (
+      score !== null &&
+      (!Number.isFinite(score) || score < 0 || score > 100)
+    ) {
+      setActionError("Previous education score must be between 0 and 100.");
+      return;
+    }
+
+    if (score !== null && !formData.previousEducationScoreType.trim()) {
+      setActionError("Please specify whether the previous score is Percentage or CGPA.");
+      return;
+    }
+
     setSaving(true);
 
     try {
       const payload = {
         sapId: formData.sapId.trim(),
+        admissionNumber: formData.admissionNumber.trim(),
         rollNumber: formData.rollNumber.trim(),
         fullName: formData.fullName.trim(),
+fatherName: formData.fatherName.trim() || null,
+dateOfBirth: formData.dateOfBirth,
+        gender: formData.gender.trim(),
         personalEmail: formData.personalEmail.trim(),
+        mobileNumber: formData.mobileNumber.trim(),
+        permanentAddress: formData.permanentAddress.trim(),
+        admissionDate: formData.admissionDate,
+        admissionBatchId: Number(formData.admissionBatchId),
         sectionId: Number(formData.sectionId),
+        previousQualification: formData.previousQualification.trim() || null,
+        previousInstitution: formData.previousInstitution.trim() || null,
+        previousBoardUniversity:
+          formData.previousBoardUniversity.trim() || null,
+        previousEducationScore: score,
+        previousEducationScoreType:
+          formData.previousEducationScoreType.trim() || null,
       };
 
       const response = await fetch(`${API}/${editingStudent.id}`, {
@@ -161,19 +271,14 @@ const visible = students.filter((s) => {
         );
       }
 
-      const data = await response.json().catch(() => null);
-
       const updatedStudent = {
         ...editingStudent,
-        ...data,
+        ...payload,
         id: editingStudent.id,
-        sapId: payload.sapId,
-        rollNumber: payload.rollNumber,
-        fullName: payload.fullName,
-        personalEmail: payload.personalEmail,
         cemail: `${payload.sapId}@dit.edu.in`,
-        sectionId: payload.sectionId,
+        email: `${payload.sapId}@dit.edu.in`,
         section: getSectionCode(payload.sectionId),
+        admissionBatchName: getAdmissionBatchName(payload.admissionBatchId),
       };
 
       setStudents((prev) =>
@@ -185,6 +290,7 @@ const visible = students.filter((s) => {
       );
 
       setEditingStudent(null);
+      setFormData(EMPTY_FORM);
       setActionSuccess("Student updated successfully.");
     } catch (err) {
       console.error("Student update error:", err);
@@ -200,9 +306,7 @@ const visible = students.filter((s) => {
       return;
     }
 
-    if ((student.status || "Active") === newStatus) {
-      return;
-    }
+    if ((student.status || "Active") === newStatus) return;
 
     setActionError("");
     setActionSuccess("");
@@ -218,9 +322,7 @@ const visible = students.filter((s) => {
       const response = await fetch(`${API}/${student.id}/status`, {
         method: "PATCH",
         headers: getAuthHeaders(true),
-        body: JSON.stringify({
-          status: newStatus,
-        }),
+        body: JSON.stringify({ status: newStatus }),
       });
 
       if (!response.ok) {
@@ -321,20 +423,19 @@ const visible = students.filter((s) => {
     switch (status) {
       case "Active":
         return "bg-green-100 text-green-700";
-
       case "Graduated":
         return "bg-blue-100 text-blue-700";
-
       case "Transferred":
         return "bg-yellow-100 text-yellow-700";
-
       case "Withdrawn":
         return "bg-red-100 text-red-700";
-
       default:
         return "bg-gray-100 text-gray-700";
     }
   };
+
+  const fieldClass = "border rounded-lg px-3 py-2 w-full";
+  const labelClass = "block text-sm font-medium text-gray-700 mb-1";
 
   return (
     <div className="bg-white rounded-lg p-6">
@@ -353,7 +454,6 @@ const visible = students.filter((s) => {
       )}
 
       {loading && <p className="text-gray-500">Loading students...</p>}
-
       {!loading && error && <p className="text-red-600">{error}</p>}
 
       {!loading && !error && (
@@ -361,7 +461,7 @@ const visible = students.filter((s) => {
           <div className="flex flex-col md:flex-row gap-3 mb-5">
             <input
               type="text"
-              placeholder="Search by name, SAP ID, roll number, college email or personal email..."
+              placeholder="Search by name, SAP ID, admission number, roll number or email..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="border rounded-lg px-4 py-2 flex-1"
@@ -373,7 +473,6 @@ const visible = students.filter((s) => {
               className="border rounded-lg px-4 py-2"
             >
               <option value="All">All Sections</option>
-
               {sections.map((section) => (
                 <option key={section.id} value={section.code}>
                   {section.code}
@@ -393,7 +492,7 @@ const visible = students.filter((s) => {
                   <th className="p-3">SAP ID</th>
                   <th className="p-3">Roll Number</th>
                   <th className="p-3">Name</th>
-                  <th className="p-3">Email</th>
+                  <th className="p-3">College Email</th>
                   <th className="p-3">Section</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Actions</th>
@@ -409,15 +508,13 @@ const visible = students.filter((s) => {
                       <td className="p-3">{student.sapId}</td>
                       <td className="p-3">{student.rollNumber}</td>
                       <td className="p-3">{student.fullName}</td>
-                      <td className="p-3">{student.cemail}</td>
+                      <td className="p-3">{student.cemail || student.email}</td>
                       <td className="p-3">{student.section}</td>
 
                       <td className="p-3">
                         <div className="flex flex-col gap-2">
                           <span
-                            className={`inline-block w-fit px-2 py-1 rounded-full text-xs font-semibold ${getStatusClass(
-                              currentStatus,
-                            )}`}
+                            className={`inline-block w-fit px-2 py-1 rounded-full text-xs font-semibold ${getStatusClass(currentStatus)}`}
                           >
                             {currentStatus}
                           </span>
@@ -482,9 +579,7 @@ const visible = students.filter((s) => {
                             }
                             className="text-red-600 hover:underline disabled:opacity-50"
                           >
-                            {deletingId === student.id
-                              ? "Deleting..."
-                              : "Delete"}
+                            {deletingId === student.id ? "Deleting..." : "Delete"}
                           </button>
                         </div>
                       </td>
@@ -505,12 +600,10 @@ const visible = students.filter((s) => {
         </>
       )}
 
-      {/* Student Details */}
       {selectedStudent && (
         <div className="mt-6 border rounded-lg p-5">
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-bold text-lg text-blue-950">Student Details</h3>
-
             <button
               onClick={() => setSelectedStudent(null)}
               className="text-gray-500 hover:text-red-600"
@@ -520,38 +613,31 @@ const visible = students.filter((s) => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <p><strong>SAP ID:</strong> {selectedStudent.sapId || "—"}</p>
+            <p><strong>Admission Number:</strong> {selectedStudent.admissionNumber || "—"}</p>
+            <p><strong>Roll Number:</strong> {selectedStudent.rollNumber || "—"}</p>
+            <p><strong>Full Name:</strong> {selectedStudent.fullName || "—"}</p>
+            <p><strong>Father's Name:</strong> {selectedStudent.fatherName || "—"}</p>
+            <p><strong>Date of Birth:</strong> {dateValue(selectedStudent.dateOfBirth) || "—"}</p>
+            <p><strong>Gender:</strong> {selectedStudent.gender || "—"}</p>
+            <p><strong>College Email:</strong> {selectedStudent.cemail || selectedStudent.email || "—"}</p>
+            <p><strong>Personal Email:</strong> {selectedStudent.personalEmail || "—"}</p>
+            <p><strong>Mobile Number:</strong> {selectedStudent.mobileNumber || "—"}</p>
+            <p><strong>Permanent Address:</strong> {selectedStudent.permanentAddress || "—"}</p>
+            <p><strong>Admission Date:</strong> {dateValue(selectedStudent.admissionDate) || "—"}</p>
+            <p><strong>Admission Batch:</strong> {selectedStudent.admissionBatchName || getAdmissionBatchName(selectedStudent.admissionBatchId) || "—"}</p>
+            <p><strong>Section:</strong> {selectedStudent.section || "—"}</p>
+            <p><strong>Previous Qualification:</strong> {selectedStudent.previousQualification || "—"}</p>
+            <p><strong>Previous Institution:</strong> {selectedStudent.previousInstitution || "—"}</p>
+            <p><strong>Previous Board/University:</strong> {selectedStudent.previousBoardUniversity || "—"}</p>
             <p>
-              <strong>SAP ID:</strong> {selectedStudent.sapId}
+              <strong>Previous Education Score:</strong>{" "}
+              {selectedStudent.previousEducationScore ?? "—"}{" "}
+              {selectedStudent.previousEducationScoreType || ""}
             </p>
-
-            <p>
-              <strong>Roll Number:</strong> {selectedStudent.rollNumber}
-            </p>
-
-            <p>
-              <strong>Full Name:</strong> {selectedStudent.fullName}
-            </p>
-
-            <p>
-              <strong>College Email:</strong> {selectedStudent.cemail}
-            </p>
-
-            <p>
-              <strong>Personal Email:</strong>{" "}
-              {selectedStudent.personalEmail || "Not available"}
-            </p>
-
-            <p>
-              <strong>Section:</strong> {selectedStudent.section}
-            </p>
-
             <p>
               <strong>Status:</strong>{" "}
-              <span
-                className={`px-2 py-1 rounded-full text-xs font-semibold ${getStatusClass(
-                  selectedStudent.status || "Active",
-                )}`}
-              >
+              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${getStatusClass(selectedStudent.status || "Active")}`}>
                 {selectedStudent.status || "Active"}
               </span>
             </p>
@@ -559,75 +645,180 @@ const visible = students.filter((s) => {
         </div>
       )}
 
-      {/* Edit Student */}
       {editingStudent && (
         <div className="mt-6 border rounded-lg p-5">
           <h3 className="font-bold text-lg text-blue-950 mb-4">Edit Student</h3>
 
+          {admissionBatchError && (
+            <p className="text-red-600 text-sm mb-3">{admissionBatchError}</p>
+          )}
+
+          {admissionBatchLoading && (
+            <p className="text-gray-500 text-sm mb-3">Loading admission batches...</p>
+          )}
+
           <form onSubmit={handleUpdate}>
+            <h4 className="font-semibold text-blue-950 mb-3">Personal Details</h4>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <input
-                name="sapId"
-                value={formData.sapId}
-                onChange={handleChange}
-                placeholder="SAP ID"
-                maxLength={30}
-                required
-                className="border rounded-lg px-3 py-2"
-              />
+              <label>
+                <span className={labelClass}>SAP ID *</span>
+                <input name="sapId" value={formData.sapId} onChange={handleChange} maxLength={30} required className={fieldClass} />
+              </label>
 
-              <input
-                name="rollNumber"
-                value={formData.rollNumber}
-                onChange={handleChange}
-                placeholder="Roll Number"
-                maxLength={30}
-                required
-                className="border rounded-lg px-3 py-2"
-              />
+              <label>
+                <span className={labelClass}>Admission Number *</span>
+                <input name="admissionNumber" value={formData.admissionNumber} onChange={handleChange} maxLength={30} required className={fieldClass} />
+              </label>
 
-              <input
-                name="fullName"
-                value={formData.fullName}
-                onChange={handleChange}
-                placeholder="Full Name"
-                maxLength={150}
-                required
-                className="border rounded-lg px-3 py-2"
-              />
+              <label>
+                <span className={labelClass}>Roll Number *</span>
+                <input name="rollNumber" value={formData.rollNumber} onChange={handleChange} maxLength={30} required className={fieldClass} />
+              </label>
 
-              <input
-                name="personalEmail"
-                type="email"
-                value={formData.personalEmail}
-                onChange={handleChange}
-                placeholder="Personal Email"
-                maxLength={150}
-                required
-                className="border rounded-lg px-3 py-2"
-              />
+             <label>
+  <span className={labelClass}>Full Name *</span>
+  <input
+    name="fullName"
+    value={formData.fullName}
+    onChange={handleChange}
+    maxLength={150}
+    required
+    className={fieldClass}
+  />
+</label>
 
-              <select
-                name="sectionId"
-                value={formData.sectionId}
-                onChange={handleChange}
-                required
-                className="border rounded-lg px-3 py-2"
-              >
-                <option value="">Select Section</option>
+<label>
+  <span className={labelClass}>Father's Name</span>
+  <input
+    name="fatherName"
+    value={formData.fatherName}
+    onChange={handleChange}
+    maxLength={150}
+    className={fieldClass}
+  />
+</label>
 
-                {sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.code}
-                  </option>
-                ))}
-              </select>
+              <label>
+                <span className={labelClass}>Date of Birth *</span>
+                <input type="date" name="dateOfBirth" value={formData.dateOfBirth} onChange={handleChange} required className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Gender *</span>
+                <select name="gender" value={formData.gender} onChange={handleChange} required className={fieldClass}>
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+
+              <label>
+                <span className={labelClass}>Personal Email *</span>
+                <input type="email" name="personalEmail" value={formData.personalEmail} onChange={handleChange} maxLength={150} required className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Mobile Number *</span>
+                <input name="mobileNumber" value={formData.mobileNumber} onChange={handleChange} maxLength={20} required className={fieldClass} />
+              </label>
+
+              <label className="md:col-span-2">
+                <span className={labelClass}>Permanent Address *</span>
+                <textarea name="permanentAddress" value={formData.permanentAddress} onChange={handleChange} maxLength={500} required rows={3} className={fieldClass} />
+              </label>
             </div>
 
-            <div className="flex gap-3 mt-5">
+            <h4 className="font-semibold text-blue-950 mt-6 mb-3">Admission Details</h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label>
+                <span className={labelClass}>Admission Date *</span>
+                <input type="date" name="admissionDate" value={formData.admissionDate} onChange={handleChange} required className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Admission Batch *</span>
+                <select
+                  name="admissionBatchId"
+                  value={formData.admissionBatchId}
+                  onChange={handleChange}
+                  required
+                  disabled={admissionBatchLoading}
+                  className={fieldClass}
+                >
+                  <option value="">Select Admission Batch</option>
+                  {admissionBatches.filter((batch) => batch.isActive).map((batch) => (
+                    <option key={batch.id} value={batch.id}>
+                      {batch.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span className={labelClass}>Section *</span>
+                <select
+                  name="sectionId"
+                  value={formData.sectionId}
+                  onChange={handleChange}
+                  required
+                  disabled={!formData.admissionBatchId}
+                  className={fieldClass}
+                >
+                  <option value="">Select Section</option>
+                  {availableSections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.code}
+                    </option>
+                  ))}
+                </select>
+                {formData.admissionBatchId && availableSections.length === 0 && (
+                  <span className="text-xs text-red-600">
+                    No active sections are available for this batch's program department.
+                  </span>
+                )}
+              </label>
+            </div>
+
+            <h4 className="font-semibold text-blue-950 mt-6 mb-3">Previous Education (Optional)</h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label>
+                <span className={labelClass}>Previous Qualification</span>
+                <input name="previousQualification" value={formData.previousQualification} onChange={handleChange} maxLength={100} className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Previous Institution</span>
+                <input name="previousInstitution" value={formData.previousInstitution} onChange={handleChange} maxLength={150} className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Previous Board / University</span>
+                <input name="previousBoardUniversity" value={formData.previousBoardUniversity} onChange={handleChange} maxLength={150} className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Previous Education Score (0–100)</span>
+                <input type="number" name="previousEducationScore" value={formData.previousEducationScore} onChange={handleChange} min="0" max="100" step="0.01" className={fieldClass} />
+              </label>
+
+              <label>
+                <span className={labelClass}>Score Type</span>
+                <select name="previousEducationScoreType" value={formData.previousEducationScoreType} onChange={handleChange} className={fieldClass}>
+                  <option value="">Select Score Type</option>
+                  <option value="Percentage">Percentage</option>
+                  <option value="CGPA">CGPA</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="flex gap-3 mt-6">
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || admissionBatchLoading}
                 className="bg-blue-950 text-white px-5 py-2 rounded-lg disabled:opacity-50"
               >
                 {saving ? "Saving..." : "Save Changes"}
@@ -635,7 +826,11 @@ const visible = students.filter((s) => {
 
               <button
                 type="button"
-                onClick={() => setEditingStudent(null)}
+                onClick={() => {
+                  setEditingStudent(null);
+                  setFormData(EMPTY_FORM);
+                  setActionError("");
+                }}
                 disabled={saving}
                 className="border px-5 py-2 rounded-lg disabled:opacity-50"
               >

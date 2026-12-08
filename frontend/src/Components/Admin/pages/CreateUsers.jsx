@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 
 const API_BASE = "http://localhost:5122/api";
@@ -44,7 +43,7 @@ function parseCsv(text) {
   };
 
   const headers = split(lines[0]).map((header) =>
-    header.replace(/^\uFEFF/, "").trim()
+    header.replace(/^\uFEFF/, "").trim(),
   );
 
   return lines.slice(1).map((line) => {
@@ -67,6 +66,10 @@ function CreateUsers({
   setFaculty,
   sections,
   departments,
+  programs = [],
+  admissionBatches = [],
+  admissionBatchLoading = false,
+  admissionBatchError = "",
   loading = false,
   sectionLoading = false,
   departmentLoading = false,
@@ -76,14 +79,36 @@ function CreateUsers({
 
   const emptyForm = {
     role: "Student",
+
+    // Student identifiers
     id: "",
     rollNo: "",
+    admissionNumber: "",
+
+    // Personal information
     fullName: "",
+    fatherName: "",
+    dateOfBirth: "",
+    gender: "",
     personalEmail: "",
+    phone: "",
+    permanentAddress: "",
+
+    // Admission information
+    admissionDate: "",
+    admissionBatchId: "",
     sectionId: "",
+
+    // Previous education
+    previousQualification: "",
+    previousInstitution: "",
+    previousBoardUniversity: "",
+    previousEducationScore: "",
+    previousEducationScoreType: "",
+
+    // Teacher fields
     departmentId: "",
     designation: "",
-    phone: "",
   };
 
   const [form, setForm] = useState(emptyForm);
@@ -95,41 +120,71 @@ function CreateUsers({
   const [summary, setSummary] = useState(null);
   const [importing, setImporting] = useState(false);
 
+  // Find the selected admission batch.
+  const selectedAdmissionBatch = admissionBatches.find(
+    (batch) => Number(batch.id) === Number(form.admissionBatchId),
+  );
+
+  // Find the program connected to the selected admission batch.
+  const selectedProgram = programs.find(
+    (program) =>
+      Number(program.id) === Number(selectedAdmissionBatch?.programId),
+  );
+
+  // Show only sections belonging to the selected program's department.
+  const availableStudentSections = selectedProgram
+    ? sections.filter(
+        (section) =>
+          Number(section.departmentId) ===
+            Number(selectedProgram.departmentId) && section.isActive !== false,
+      )
+    : [];
+
+  console.log("===== STUDENT SECTION DEBUG =====");
+  console.log("Admission Batches:", admissionBatches);
+  console.log("Selected Batch:", selectedAdmissionBatch);
+  console.log("Programs:", programs);
+  console.log("Selected Program:", selectedProgram);
+  console.log("All Sections:", sections);
+  console.log("Available Sections:", availableStudentSections);
+  console.log("Selected Batch ID:", form.admissionBatchId);
+  console.log("================================");
+
   const existingStudentIds = useMemo(
-    () => new Set(students.map((student) => String(student.sapId).toLowerCase())),
-    [students]
+    () =>
+      new Set(students.map((student) => String(student.sapId).toLowerCase())),
+    [students],
   );
 
   const existingRollNumbers = useMemo(
     () =>
       new Set(
-        students.map((student) => String(student.rollNumber).toLowerCase())
+        students.map((student) => String(student.rollNumber).toLowerCase()),
       ),
-    [students]
+    [students],
   );
 
   const existingTeacherIds = useMemo(
     () =>
       new Set(
-        faculty.map((teacher) =>
-          String(teacher.employeeId).toLowerCase()
-        )
+        faculty.map((teacher) => String(teacher.employeeId).toLowerCase()),
       ),
-    [faculty]
+    [faculty],
   );
 
   const getSelectedSection = (code) =>
     sections.find(
       (section) =>
-        String(section.code).toLowerCase() === String(code).toLowerCase()
+        String(section.code).toLowerCase() === String(code).toLowerCase(),
     );
 
   const getSelectedDepartment = (code) =>
     departments.find(
       (department) =>
-        String(department.code).toLowerCase() === String(code).toLowerCase()
+        String(department.code).toLowerCase() === String(code).toLowerCase(),
     );
 
+  // Existing CSV validation.
   const validateRow = (row, seen) => {
     const role = String(row.role ?? "").trim();
     const id = String(row.id ?? "").trim();
@@ -209,22 +264,22 @@ function CreateUsers({
   });
 
   const getErrorMessage = async (response) => {
-  try {
-    const data = await response.json();
+    try {
+      const data = await response.json();
 
-    if (data.message) return data.message;
+      if (data.message) return data.message;
 
-    if (data.errors) {
-      return Object.values(data.errors).flat().join(" ");
+      if (data.errors) {
+        return Object.values(data.errors).flat().join(" ");
+      }
+
+      if (data.title) return data.title;
+
+      return `Request failed with status ${response.status}.`;
+    } catch {
+      return `Request failed with status ${response.status}.`;
     }
-
-    if (data.title) return data.title;
-
-    return `Request failed with status ${response.status}.`;
-  } catch {
-    return `Request failed with status ${response.status}.`;
-  }
-};
+  };
 
   const createUser = async (row) => {
     if (!user?.token) {
@@ -245,17 +300,45 @@ function CreateUsers({
 
       endpoint = `${API_BASE}/Students`;
 
-      payload = {
-        sapId: row.id.trim(),
-        rollNumber: row.rollNo.trim(),
-        fullName: row.fullName.trim(),
-        personalEmail: row.personalEmail.trim(),
-        sectionId: Number(section.id),
-      };
+      // Expanded payload for the Single Student Registration form.
+      if (row.isSingleRegistration) {
+        payload = {
+          sapId: row.id.trim(),
+          admissionNumber: row.admissionNumber.trim(),
+          rollNumber: row.rollNo.trim(),
+          fullName: row.fullName.trim(),
+          fatherName: row.fatherName?.trim() || null,
+          dateOfBirth: row.dateOfBirth,
+          gender: row.gender,
+          personalEmail: row.personalEmail.trim(),
+          mobileNumber: row.phone.trim(),
+          permanentAddress: row.permanentAddress.trim(),
+          admissionDate: row.admissionDate,
+          admissionBatchId: Number(row.admissionBatchId),
+          sectionId: Number(section.id),
+          previousQualification: row.previousQualification.trim() || null,
+          previousInstitution: row.previousInstitution.trim() || null,
+          previousBoardUniversity: row.previousBoardUniversity.trim() || null,
+          previousEducationScore:
+            row.previousEducationScore === ""
+              ? null
+              : Number(row.previousEducationScore),
+          previousEducationScoreType: row.previousEducationScoreType || null,
+        };
+      } else {
+        // Existing CSV payload remains unchanged.
+        payload = {
+          sapId: row.id.trim(),
+          rollNumber: row.rollNo.trim(),
+          fullName: row.fullName.trim(),
+          personalEmail: row.personalEmail.trim(),
+          sectionId: Number(section.id),
+        };
+      }
     } else {
       const department = row.departmentId
         ? departments.find(
-            (item) => Number(item.id) === Number(row.departmentId)
+            (item) => Number(item.id) === Number(row.departmentId),
           )
         : getSelectedDepartment(row.departmentCode);
 
@@ -292,50 +375,58 @@ function CreateUsers({
     return await response.json();
   };
 
- const addCreatedUser = (role, data, fallback) => {
-  if (role === "Student") {
-    setStudents((previous) => [
-      ...previous,
-      {
-        id: data.id,
-        sapId: data.sapId ?? fallback.id,
-        rollNumber: data.rollNumber ?? fallback.rollNo,
-        fullName: data.fullName ?? fallback.fullName,
-        cemail: data.email ?? `${fallback.id}@dit.edu.in`,
-        personalEmail:
-          data.personalEmail ?? fallback.personalEmail ?? "",
-        section: data.sectionCode ?? fallback.sectionCode ?? "",
-        sectionId: data.sectionId ?? Number(fallback.sectionId),
-        status: data.status ?? "Active",
-        department: "",
-      },
-    ]);
-  } else {
-    setFaculty((previous) => [
-      ...previous,
-      {
-        id: data.id,
-        employeeId: data.employeeId ?? fallback.id,
-        fullName: data.fullName ?? fallback.fullName,
-        designation: data.designation ?? fallback.designation ?? "",
-        departmentId:
-          data.departmentId ?? Number(fallback.departmentId),
-        department:
-          data.departmentName ?? fallback.departmentName ?? "",
-        phone: data.phone ?? fallback.phone ?? "",
-        cemail: data.email ?? `${fallback.id}@dit.edu.in`,
-        pemail: fallback.personalEmail,
-        isActive: data.isActive ?? true,
-      },
-    ]);
-  }
-};
+  const addCreatedUser = (role, data, fallback) => {
+    if (role === "Student") {
+      setStudents((previous) => [
+        ...previous,
+        {
+          id: data.id,
+          sapId: data.sapId ?? fallback.id,
+          admissionNumber:
+            data.admissionNumber ?? fallback.admissionNumber ?? "",
+          rollNumber: data.rollNumber ?? fallback.rollNo,
+          fullName: data.fullName ?? fallback.fullName,
+          dateOfBirth: data.dateOfBirth ?? fallback.dateOfBirth ?? "",
+          gender: data.gender ?? fallback.gender ?? "",
+          cemail: data.email ?? `${fallback.id}@dit.edu.in`,
+          personalEmail: data.personalEmail ?? fallback.personalEmail ?? "",
+          mobileNumber: data.mobileNumber ?? fallback.phone ?? "",
+          permanentAddress:
+            data.permanentAddress ?? fallback.permanentAddress ?? "",
+          admissionDate: data.admissionDate ?? fallback.admissionDate ?? "",
+          admissionBatchId:
+            data.admissionBatchId ?? Number(fallback.admissionBatchId),
+          section: data.sectionCode ?? fallback.sectionCode ?? "",
+          sectionId: data.sectionId ?? Number(fallback.sectionId),
+          status: data.status ?? "Active",
+          department: "",
+        },
+      ]);
+    } else {
+      setFaculty((previous) => [
+        ...previous,
+        {
+          id: data.id,
+          employeeId: data.employeeId ?? fallback.id,
+          fullName: data.fullName ?? fallback.fullName,
+          designation: data.designation ?? fallback.designation ?? "",
+          departmentId: data.departmentId ?? Number(fallback.departmentId),
+          department: data.departmentName ?? fallback.departmentName ?? "",
+          phone: data.phone ?? fallback.phone ?? "",
+          cemail: data.email ?? `${fallback.id}@dit.edu.in`,
+          pemail: fallback.personalEmail,
+          isActive: data.isActive ?? true,
+        },
+      ]);
+    }
+  };
 
   const handleRoleChange = (role) => {
     setForm({
       ...emptyForm,
       role,
     });
+
     setMessage(null);
   };
 
@@ -346,92 +437,134 @@ function CreateUsers({
     }));
   };
 
-  
-const handleSingleSubmit = async (event) => {
-  event.preventDefault();
-  setMessage(null);
+  const handleSingleSubmit = async (event) => {
+    event.preventDefault();
+    setMessage(null);
 
-  if (
-    !form.id.trim() ||
-    !form.fullName.trim() ||
-    !form.personalEmail.trim()
-  ) {
-    setMessage({
-      type: "error",
-      text: "Please complete all required fields.",
-    });
-    return;
-  }
+    if (
+      !form.id.trim() ||
+      !form.fullName.trim() ||
+      !form.personalEmail.trim()
+    ) {
+      setMessage({
+        type: "error",
+        text: "Please complete all required fields.",
+      });
+      return;
+    }
 
-  // Validate personal email
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.personalEmail.trim())) {
-    setMessage({
-      type: "error",
-      text: "Please enter a valid personal email address.",
-    });
-    return;
-  }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.personalEmail.trim())) {
+      setMessage({
+        type: "error",
+        text: "Please enter a valid personal email address.",
+      });
+      return;
+    }
 
-  if (
-    form.role === "Student" &&
-    (!form.rollNo.trim() || !form.sectionId)
-  ) {
-    setMessage({
-      type: "error",
-      text: "Student roll number and section are required.",
-    });
-    return;
-  }
+    if (form.role === "Student") {
+      const requiredStudentFields = [
+        form.rollNo,
+        form.admissionNumber,
+        form.dateOfBirth,
+        form.gender,
+        form.phone,
+        form.permanentAddress,
+        form.admissionDate,
+        form.admissionBatchId,
+        form.sectionId,
+      ];
 
-  if (form.role === "Teacher" && !form.departmentId) {
-    setMessage({
-      type: "error",
-      text: "Please select a department.",
-    });
-    return;
-  }
+      if (requiredStudentFields.some((value) => !String(value).trim())) {
+        setMessage({
+          type: "error",
+          text: "Please complete all required student and admission fields.",
+        });
+        return;
+      }
 
-  try {
-    setSubmitting(true);
+      if (!selectedAdmissionBatch || !selectedProgram) {
+        setMessage({
+          type: "error",
+          text: "Please select a valid admission batch and program.",
+        });
+        return;
+      }
 
-    const created = await createUser(form);
+      if (
+        !availableStudentSections.some(
+          (section) => Number(section.id) === Number(form.sectionId),
+        )
+      ) {
+        setMessage({
+          type: "error",
+          text: "Please select a section belonging to the selected program's department.",
+        });
+        return;
+      }
 
-    addCreatedUser(form.role, created, {
-      ...form,
-      sectionCode:
-        sections.find(
-          (section) => Number(section.id) === Number(form.sectionId)
-        )?.code ?? "",
-      departmentName:
-        departments.find(
-          (department) =>
-            Number(department.id) === Number(form.departmentId)
-        )?.name ?? "",
-    });
+      if (
+        form.previousEducationScore !== "" &&
+        (Number(form.previousEducationScore) < 0 ||
+          Number(form.previousEducationScore) > 100)
+      ) {
+        setMessage({
+          type: "error",
+          text: "Previous education score must be between 0 and 100.",
+        });
+        return;
+      }
+    }
 
-    const createdName = form.fullName;
+    if (form.role === "Teacher" && !form.departmentId) {
+      setMessage({
+        type: "error",
+        text: "Please select a department.",
+      });
+      return;
+    }
 
-    setMessage({
-      type: "ok",
-      text: `${createdName} created successfully. The backend generated the login credentials.`,
-    });
+    try {
+      setSubmitting(true);
 
-    setForm({
-      ...emptyForm,
-      role: form.role,
-    });
-  } catch (error) {
-    console.error("User creation error:", error);
+      const created = await createUser({
+        ...form,
+        isSingleRegistration: true,
+      });
 
-    setMessage({
-      type: "error",
-      text: error.message || "Unable to create user.",
-    });
-  } finally {
-    setSubmitting(false);
-  }
-};
+      addCreatedUser(form.role, created, {
+        ...form,
+        sectionCode:
+          sections.find(
+            (section) => Number(section.id) === Number(form.sectionId),
+          )?.code ?? "",
+        departmentName:
+          departments.find(
+            (department) => Number(department.id) === Number(form.departmentId),
+          )?.name ?? "",
+      });
 
+      const createdName = form.fullName;
+
+      setMessage({
+        type: "ok",
+        text: `${createdName} created successfully. The backend generated the login credentials.`,
+      });
+
+      setForm({
+        ...emptyForm,
+        role: form.role,
+      });
+    } catch (error) {
+      console.error("User creation error:", error);
+
+      setMessage({
+        type: "error",
+        text: error.message || "Unable to create user.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   // CSV upload and preview.
   const handleFile = async (event) => {
@@ -524,7 +657,7 @@ const handleSingleSubmit = async (event) => {
 
   const downloadTemplate = () => {
     const url = URL.createObjectURL(
-      new Blob([SAMPLE_CSV], { type: "text/csv;charset=utf-8;" })
+      new Blob([SAMPLE_CSV], { type: "text/csv;charset=utf-8;" }),
     );
 
     const link = document.createElement("a");
@@ -538,13 +671,10 @@ const handleSingleSubmit = async (event) => {
   const inputCls = "border border-gray-300 rounded-lg p-2 text-sm w-full";
 
   const departmentsReady = !departmentLoading && !departmentError;
-  const sectionsReady = !sectionLoading;
 
   return (
     <div className="bg-white rounded-lg p-6">
-      <h2 className="text-xl font-bold text-blue-950 mb-4">
-        Create Users
-      </h2>
+      <h2 className="text-xl font-bold text-blue-950 mb-4">Create Users</h2>
 
       <div className="flex gap-2 mb-6">
         {[
@@ -601,73 +731,363 @@ const handleSingleSubmit = async (event) => {
             />
           </label>
 
-          {form.role === "Student" && (
-            <label className="text-sm">
-              Roll Number
-              <input
-                value={form.rollNo}
-                onChange={(event) =>
-                  setForm({ ...form, rollNo: event.target.value })
-                }
-                className={inputCls}
-                required
-                disabled={submitting}
-              />
-            </label>
-          )}
-
-          <label className="text-sm">
-            Full Name
-            <input
-              value={form.fullName}
-              onChange={(event) =>
-                setForm({ ...form, fullName: event.target.value })
-              }
-              className={inputCls}
-              required
-              disabled={submitting}
-            />
-          </label>
-
-          <label className="text-sm">
-            Personal Email
-            <input
-              type="email"
-              value={form.personalEmail}
-              onChange={(event) =>
-                setForm({ ...form, personalEmail: event.target.value })
-              }
-              placeholder="name@gmail.com"
-              className={inputCls}
-              required
-              disabled={submitting}
-            />
-          </label>
-
           {form.role === "Student" ? (
-            <label className="text-sm">
-              Section
-              <select
-                value={form.sectionId}
-                onChange={(event) =>
-                  setForm({ ...form, sectionId: event.target.value })
-                }
-                className={inputCls}
-                required
-                disabled={submitting || !sectionsReady}
-              >
-                <option value="">
-                  {sectionLoading ? "Loading sections..." : "Select section"}
-                </option>
-                {sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.code}
+            <>
+              <div className="md:col-span-2 border-b pb-2 mt-2">
+                <h3 className="font-semibold text-blue-950">
+                  Personal Information
+                </h3>
+              </div>
+
+              <label className="text-sm">
+                Full Name
+                <input
+                  value={form.fullName}
+                  onChange={(event) =>
+                    setForm({ ...form, fullName: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Father's Name
+                <input
+                  value={form.fatherName}
+                  onChange={(event) =>
+                    setForm({ ...form, fatherName: event.target.value })
+                  }
+                  placeholder="Enter father's name"
+                  maxLength={150}
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Date of Birth
+                <input
+                  type="date"
+                  value={form.dateOfBirth}
+                  onChange={(event) =>
+                    setForm({ ...form, dateOfBirth: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Gender
+                <select
+                  value={form.gender}
+                  onChange={(event) =>
+                    setForm({ ...form, gender: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                >
+                  <option value="">Select gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+
+              <label className="text-sm">
+                Personal Email
+                <input
+                  type="email"
+                  value={form.personalEmail}
+                  onChange={(event) =>
+                    setForm({ ...form, personalEmail: event.target.value })
+                  }
+                  placeholder="name@gmail.com"
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Mobile Number
+                <input
+                  type="tel"
+                  value={form.phone}
+                  onChange={(event) =>
+                    setForm({ ...form, phone: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm md:col-span-2">
+                Permanent Address
+                <textarea
+                  value={form.permanentAddress}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      permanentAddress: event.target.value,
+                    })
+                  }
+                  className={inputCls}
+                  rows={2}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <div className="md:col-span-2 border-b pb-2 mt-3">
+                <h3 className="font-semibold text-blue-950">
+                  Student Identifiers
+                </h3>
+              </div>
+
+              <label className="text-sm">
+                Roll Number
+                <input
+                  value={form.rollNo}
+                  onChange={(event) =>
+                    setForm({ ...form, rollNo: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Admission Number
+                <input
+                  value={form.admissionNumber}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      admissionNumber: event.target.value,
+                    })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <div className="md:col-span-2 border-b pb-2 mt-3">
+                <h3 className="font-semibold text-blue-950">
+                  Admission Information
+                </h3>
+              </div>
+
+              <label className="text-sm">
+                Admission Date
+                <input
+                  type="date"
+                  value={form.admissionDate}
+                  onChange={(event) =>
+                    setForm({ ...form, admissionDate: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Admission Batch
+                <select
+                  value={form.admissionBatchId}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      admissionBatchId: event.target.value,
+                      sectionId: "",
+                    })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting || admissionBatchLoading}
+                >
+                  <option value="">
+                    {admissionBatchLoading
+                      ? "Loading admission batches..."
+                      : "Select admission batch"}
                   </option>
-                ))}
-              </select>
-            </label>
+
+                  {admissionBatches
+                    .filter((batch) => batch.isActive)
+                    .map((batch) => (
+                      <option key={batch.id} value={batch.id}>
+                        {batch.name} ({batch.admissionYear})
+                      </option>
+                    ))}
+                </select>
+              </label>
+
+              <label className="text-sm">
+                Section
+                <select
+                  value={form.sectionId}
+                  onChange={(event) =>
+                    setForm({ ...form, sectionId: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={
+                    submitting ||
+                    sectionLoading ||
+                    !form.admissionBatchId ||
+                    availableStudentSections.length === 0
+                  }
+                >
+                  <option value="">
+                    {!form.admissionBatchId
+                      ? "Select admission batch first"
+                      : sectionLoading
+                        ? "Loading sections..."
+                        : "Select section"}
+                  </option>
+
+                  {availableStudentSections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {admissionBatchError && (
+                <p className="md:col-span-2 text-sm text-red-600">
+                  {admissionBatchError}
+                </p>
+              )}
+
+              <div className="md:col-span-2 border-b pb-2 mt-3">
+                <h3 className="font-semibold text-blue-950">
+                  Previous Education (Optional)
+                </h3>
+              </div>
+
+              <label className="text-sm">
+                Previous Qualification
+                <input
+                  value={form.previousQualification}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      previousQualification: event.target.value,
+                    })
+                  }
+                  placeholder="12th / Diploma"
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Institution
+                <input
+                  value={form.previousInstitution}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      previousInstitution: event.target.value,
+                    })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Board / University
+                <input
+                  value={form.previousBoardUniversity}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      previousBoardUniversity: event.target.value,
+                    })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Percentage / CGPA
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={form.previousEducationScore}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      previousEducationScore: event.target.value,
+                    })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Score Type
+                <select
+                  value={form.previousEducationScoreType}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      previousEducationScoreType: event.target.value,
+                    })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                >
+                  <option value="">Select score type</option>
+                  <option value="Percentage">Percentage</option>
+                  <option value="CGPA">CGPA</option>
+                </select>
+              </label>
+            </>
           ) : (
             <>
+              <label className="text-sm">
+                Full Name
+                <input
+                  value={form.fullName}
+                  onChange={(event) =>
+                    setForm({ ...form, fullName: event.target.value })
+                  }
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Personal Email
+                <input
+                  type="email"
+                  value={form.personalEmail}
+                  onChange={(event) =>
+                    setForm({ ...form, personalEmail: event.target.value })
+                  }
+                  placeholder="name@gmail.com"
+                  className={inputCls}
+                  required
+                  disabled={submitting}
+                />
+              </label>
+
               <label className="text-sm">
                 Department
                 <select
@@ -684,6 +1104,7 @@ const handleSingleSubmit = async (event) => {
                       ? "Loading departments..."
                       : "Select department"}
                   </option>
+
                   {departments.map((department) => (
                     <option key={department.id} value={department.id}>
                       {department.name} ({department.code})
@@ -727,8 +1148,8 @@ const handleSingleSubmit = async (event) => {
 
           <div className="md:col-span-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-950">
             The backend automatically generates the college email and a
-            temporary login password. Credentials are queued for delivery to
-            the personal email address.
+            temporary login password. Credentials are queued for delivery to the
+            personal email address.
           </div>
 
           <div className="md:col-span-2 flex flex-wrap items-center gap-4">
@@ -737,7 +1158,8 @@ const handleSingleSubmit = async (event) => {
               disabled={
                 submitting ||
                 loading ||
-                (form.role === "Student" && sectionLoading) ||
+                (form.role === "Student" &&
+                  (sectionLoading || admissionBatchLoading)) ||
                 (form.role === "Teacher" &&
                   (departmentLoading || !!departmentError))
               }
@@ -764,8 +1186,8 @@ const handleSingleSubmit = async (event) => {
           <p className="text-sm text-gray-600 mb-3">
             Upload a CSV file using the template. Use <b>Student</b> or{" "}
             <b>Teacher</b> as the role. For Students, provide a section code.
-            For Teachers, provide a department code. Do not include passwords
-            or college email addresses.
+            For Teachers, provide a department code. Do not include passwords or
+            college email addresses.
           </p>
 
           <p className="text-xs text-gray-500 mb-3">
@@ -798,12 +1220,15 @@ const handleSingleSubmit = async (event) => {
               <p className="font-semibold text-gray-900 mb-2">
                 Import completed
               </p>
+
               <p className="text-green-700">
                 Successfully created: {summary.created}
               </p>
+
               <p className="text-amber-700">
                 Skipped during validation: {summary.skipped}
               </p>
+
               <p className="text-red-600">
                 Failed at backend: {summary.failed}
               </p>
@@ -811,6 +1236,7 @@ const handleSingleSubmit = async (event) => {
               {summary.failures.length > 0 && (
                 <div className="mt-3">
                   <p className="font-semibold mb-2">Failed records</p>
+
                   <ul className="list-disc pl-5 space-y-1">
                     {summary.failures.map((failure, index) => (
                       <li key={`${failure.id}-${index}`}>
@@ -826,8 +1252,8 @@ const handleSingleSubmit = async (event) => {
           {preview.length > 0 && (
             <>
               <p className="text-sm mb-2">
-                <b>{fileName}</b>: {validRows.length} valid, {invalidCount}{" "}
-                with problems
+                <b>{fileName}</b>: {validRows.length} valid, {invalidCount} with
+                problems
               </p>
 
               <div className="overflow-x-auto max-h-80 overflow-y-auto border border-gray-200 rounded">
@@ -858,6 +1284,7 @@ const handleSingleSubmit = async (event) => {
                         <td className="p-2">{row.personalEmail}</td>
                         <td className="p-2">{row.departmentCode}</td>
                         <td className="p-2">{row.sectionCode}</td>
+
                         <td
                           className={`p-2 font-semibold ${
                             error ? "text-red-600" : "text-green-700"

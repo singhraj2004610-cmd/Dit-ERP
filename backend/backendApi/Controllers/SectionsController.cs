@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -20,8 +21,7 @@ public class SectionsController : ControllerBase
 
     // GET: api/sections
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<SectionResponseDto>>>
-        GetSections()
+    public async Task<ActionResult<IEnumerable<SectionResponseDto>>> GetSections()
     {
         var sections = await GetSectionResponseQuery()
             .ToListAsync();
@@ -31,8 +31,7 @@ public class SectionsController : ControllerBase
 
     // GET: api/sections/1
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<SectionResponseDto>>
-        GetSection(int id)
+    public async Task<ActionResult<SectionResponseDto>> GetSection(int id)
     {
         var section = await GetSectionResponseQuery()
             .FirstOrDefaultAsync(s => s.Id == id);
@@ -51,16 +50,27 @@ public class SectionsController : ControllerBase
     // POST: api/sections
     [Authorize(Roles = "Admin")]
     [HttpPost]
-    public async Task<ActionResult<SectionResponseDto>>
-        CreateSection([FromBody] SectionRequestDto dto)
+    public async Task<ActionResult<SectionResponseDto>> CreateSection(
+        [FromBody] SectionRequestDto dto)
     {
-        dto.Code = dto.Code.Trim().ToUpperInvariant();
-
         if (string.IsNullOrWhiteSpace(dto.Code))
         {
             return BadRequest(new
             {
                 message = "Section code is required."
+            });
+        }
+
+        dto.Code = dto.Code.Trim().ToUpperInvariant();
+
+        bool departmentExists = await _context.Departments
+           .AnyAsync(d => d.DepartmentId == dto.DepartmentId);
+
+        if (!departmentExists)
+        {
+            return BadRequest(new
+            {
+                message = "Selected department does not exist."
             });
         }
 
@@ -78,6 +88,7 @@ public class SectionsController : ControllerBase
         var section = new Section
         {
             Code = dto.Code,
+            DepartmentId = dto.DepartmentId,
             IsActive = dto.IsActive
         };
 
@@ -98,8 +109,9 @@ public class SectionsController : ControllerBase
     // PUT: api/sections/1
     [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<SectionResponseDto>>
-        UpdateSection(int id, [FromBody] SectionRequestDto dto)
+    public async Task<ActionResult<SectionResponseDto>> UpdateSection(
+        int id,
+        [FromBody] SectionRequestDto dto)
     {
         var section = await _context.Sections
             .FirstOrDefaultAsync(s => s.Id == id);
@@ -112,13 +124,24 @@ public class SectionsController : ControllerBase
             });
         }
 
-        dto.Code = dto.Code.Trim().ToUpperInvariant();
-
         if (string.IsNullOrWhiteSpace(dto.Code))
         {
             return BadRequest(new
             {
                 message = "Section code is required."
+            });
+        }
+
+        dto.Code = dto.Code.Trim().ToUpperInvariant();
+
+        bool departmentExists = await _context.Departments
+           .AnyAsync(d => d.DepartmentId == dto.DepartmentId);
+
+        if (!departmentExists)
+        {
+            return BadRequest(new
+            {
+                message = "Selected department does not exist."
             });
         }
 
@@ -136,6 +159,7 @@ public class SectionsController : ControllerBase
         }
 
         section.Code = dto.Code;
+        section.DepartmentId = dto.DepartmentId;
         section.IsActive = dto.IsActive;
 
         await _context.SaveChangesAsync();
@@ -195,6 +219,7 @@ public class SectionsController : ControllerBase
             {
                 Id = s.Id,
                 Code = s.Code,
+                DepartmentId = s.DepartmentId,
                 StudentCount = s.Students.Count,
                 ClassAssignmentCount = s.ClassAssignments.Count,
                 IsActive = s.IsActive

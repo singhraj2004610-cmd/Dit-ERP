@@ -63,13 +63,18 @@ public class CollegeERPDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Student>()
-.HasIndex(s => s.RollNumber)
-.IsUnique();
+            .HasIndex(s => s.RollNumber)
+            .IsUnique();
 
         modelBuilder.Entity<Student>()
-       .HasIndex(s => s.SapId)
-       .IsUnique()
-       .HasFilter("[SapId] IS NOT NULL");
+          .HasIndex(s => s.SapId)
+           .IsUnique()
+          .HasFilter("[SapId] IS NOT NULL");
+
+        modelBuilder.Entity<Student>()
+  .HasIndex(s => s.AdmissionNumber)
+  .IsUnique()
+  .HasFilter("[AdmissionNumber] IS NOT NULL");
 
         modelBuilder.Entity<Course>()
             .HasIndex(c => c.Code)
@@ -181,6 +186,10 @@ public class CollegeERPDbContext : DbContext
             .WithMany(s => s.Students)
             .HasForeignKey(s => s.SectionId)
             .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Student>()
+    .Property(s => s.PreviousEducationScore)
+    .HasPrecision(5, 2);
 
         // ClassAssignment relationships
         modelBuilder.Entity<ClassAssignment>()

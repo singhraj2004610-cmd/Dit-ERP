@@ -6,6 +6,10 @@ function ADashboard({ user }) {
   const [loadingNotices, setLoadingNotices] = useState(true);
   const [noticeError, setNoticeError] = useState("");
 
+  const [profile, setProfile] = useState(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [profileError, setProfileError] = useState("");
+
   useEffect(() => {
     const fetchNotices = async () => {
       try {
@@ -36,6 +40,39 @@ function ADashboard({ user }) {
     } else {
       setNoticeError("Student authentication token not found.");
       setLoadingNotices(false);
+    }
+  }, [user?.token]);
+
+  useEffect(() => {
+    const fetchStudentProfile = async () => {
+      try {
+        setLoadingProfile(true);
+        setProfileError("");
+
+        const response = await fetch("http://localhost:5122/api/Students/me", {
+          headers: {
+            Authorization: `Bearer ${user?.token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error("Unable to load student profile.");
+        }
+
+        const data = await response.json();
+        setProfile(data);
+      } catch (error) {
+        setProfileError(error.message || "Something went wrong.");
+      } finally {
+        setLoadingProfile(false);
+      }
+    };
+
+    if (user?.token) {
+      fetchStudentProfile();
+    } else {
+      setProfileError("Student authentication token not found.");
+      setLoadingProfile(false);
     }
   }, [user?.token]);
 
@@ -107,7 +144,7 @@ function ADashboard({ user }) {
             <div className="bg-white p-3 rounded-lg">
               <p>Address</p>
               <p className="bg-blue-50 inline-block px-3 py-2">
-                BIRGUNJ-22, DISTRICT-PARSA, NA, NA, NA country NEPAL
+                {profile?.permanentAddress || "Address not available"}
               </p>
             </div>
           </div>
@@ -121,22 +158,41 @@ function ADashboard({ user }) {
               />
               {/* Personal Information */}
               <div className="flex flex-col items-start text-left space-y-2">
-                <p className="text-xl font-bold">Rajababu Patel</p>
-                <p className="text-sm">S/O-</p>
-                <p className="text-sm">+977-9806817945</p>
-                <p className="text-sm">1000019238@Dit.Edu.In</p>
-                <p className="text-sm">
-                  Bachelor of Technology in Computer Science and Engineering
-                </p>
+                {loadingProfile ? (
+                  <p className="text-sm text-gray-500">Loading profile...</p>
+                ) : profileError ? (
+                  <p className="text-sm text-red-600">{profileError}</p>
+                ) : (
+                  <>
+                    <p className="text-xl font-bold">
+                      {profile?.fullName || "—"}
+                    </p>
+
+                    <p className="text-sm">
+                      Father's Name: {profile?.fatherName || "—"}
+                    </p>
+
+                    <p className="text-sm">{profile?.mobileNumber || "—"}</p>
+
+                    <p className="text-sm">{profile?.email || "—"}</p>
+
+                    <p className="text-sm">{profile?.sectionCode || "—"}</p>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Academic Information */}
             <div className="flex flex-wrap justify-around gap-3 text-xs border-t pt-4">
-              <p>ERP ID : 1000019238</p>
-              <p>Roll No : 220102805</p>
-              <p>Intake Year : 2022</p>
-              <p>Admission Category : SAARC</p>
+              <p>ERP ID : {profile?.sapId || "—"}</p>
+              <p>Roll No : {profile?.rollNumber || "—"}</p>
+              <p>
+                Admission Date :{" "}
+                {profile?.admissionDate
+                  ? new Date(profile.admissionDate).toLocaleDateString("en-GB")
+                  : "—"}
+              </p>
+              <p>Admission Batch : {profile?.admissionBatchName || "—"}</p>
             </div>
           </div>
         </div>
@@ -145,11 +201,19 @@ function ADashboard({ user }) {
         <div className="grid grid-cols-2 gap-6 h-40">
           <div className="bg-white flex flex-col items-center p-10 gap-6 rounded-lg">
             <p className="text-center text-xs text-blue-900">
-              <span className="text-3xl">🎓</span> Degree Graduated On
+              <span className="text-3xl">🎓</span> Academic Program
             </p>
-            <p className="bg-blue-50 inline-block px-3 py-2 border border-gray-200 rounded-lg">
-              Batchelor of Technology in Computer Science and Engineering / Data
-              Science and Analytics
+
+            <p className="bg-blue-50 inline-block px-3 py-2 border border-gray-200 rounded-lg text-center">
+              {loadingProfile
+                ? "Loading program..."
+                : profileError
+                  ? "Program not available"
+                  : profile?.programName || "Program not assigned"}
+            </p>
+
+            <p className="text-sm text-gray-600 text-center">
+              {profile?.departmentName || ""}
             </p>
           </div>
           {/* <div className="bg-white flex flex-col items-center p-10 gap-6 rounded-lg">
