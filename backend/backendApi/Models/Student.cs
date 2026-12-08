@@ -28,6 +28,9 @@ public class Student
     public int SectionId { get; set; }
 
     public Section Section { get; set; } = null!;
+    public int? AdmissionBatchId { get; set; }
+
+public AdmissionBatch? AdmissionBatch { get; set; }
 
     public ICollection<AttendanceRecord> AttendanceRecords { get; set; }
         = new List<AttendanceRecord>();

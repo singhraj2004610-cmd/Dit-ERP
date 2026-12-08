@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import TopHeader from "../Common/mainDashboard";
 import DeptDropDown from "../Department/Dropdowns/DeptDropDown";
@@ -9,6 +8,14 @@ import CreateUsers from "./pages/CreateUsers";
 import AdminNotices from "./pages/AdminNotices";
 import ManageDepartments from "./pages/ManageDepartments";
 import ManageSections from "./pages/ManageSections";
+import ManagePrograms from "./pages/ManagePrograms";
+import ManageCurricula from "./pages/ManageCurricula";
+import ManageCourses from "./pages/ManageCourses";
+import ManageCurriculumCourses from "./pages/ManageCurriculumCourses";
+import ManageAdmissionBatches from "./pages/ManageAdmissionBatches";
+import ManageAcademicYears from "./pages/ManageAcademicYears";
+import ManageAcademicTerms from "./pages/ManageAcademicTerms";
+import ManageClassAssignments from "./pages/ManageClassAssignments";
 
 const pageLabels = {
   dashboard: "Admin Dashboard",
@@ -18,6 +25,16 @@ const pageLabels = {
   manageDepartments: "Department Management",
   manageSections: "Section Management",
   adminNotices: "Notices",
+  managePrograms: "Program Management",
+  manageCurricula: "Curriculum Management",
+  manageCourses: "Course Management",
+  manageCurriculumCourses: "Curriculum Course Assignment",
+  manageCourses: "Course Management",
+  manageAdmissionBatches: "Admission Batch Management",
+  manageAcademicYears: "Academic Year Management",
+  manageAcademicTerms: "Academic Term Management",
+  manageCurricula: "Curriculum Management",
+  manageClassAssignments: "Class Assignment Management",
 };
 
 const menus = [
@@ -38,10 +55,21 @@ const menus = [
   },
   {
     title: "Academics",
-    subtitle: "Departments & Sections",
+    subtitle: "Academic Structure",
     items: [
       { label: "Manage Departments", page: "manageDepartments" },
       { label: "Manage Sections", page: "manageSections" },
+      { label: "Manage Programs", page: "managePrograms" },
+      { label: "Manage Curricula", page: "manageCurricula" },
+      { label: "Manage Admission Batches", page: "manageAdmissionBatches" },
+      { label: "Manage Academic Years", page: "manageAcademicYears" },
+      { label: "Manage Academic Terms", page: "manageAcademicTerms" },
+      { label: "Manage Class Assignments", page: "manageClassAssignments" },
+      { label: "Manage Courses", page: "manageCourses" },
+      {
+        label: "Curriculum Course Assignment",
+        page: "manageCurriculumCourses",
+      },
     ],
   },
   {
@@ -74,6 +102,34 @@ function AdminDashboard({ user, onLogout }) {
   const [departments, setDepartments] = useState([]);
   const [departmentLoading, setDepartmentLoading] = useState(true);
   const [departmentError, setDepartmentError] = useState("");
+  // Programs
+  const [programs, setPrograms] = useState([]);
+  const [programLoading, setProgramLoading] = useState(true);
+  const [programError, setProgramError] = useState("");
+  // Curricula
+  const [curricula, setCurricula] = useState([]);
+  const [curriculumLoading, setCurriculumLoading] = useState(true);
+  const [curriculumError, setCurriculumError] = useState("");
+
+  // Courses
+  const [courses, setCourses] = useState([]);
+  const [courseLoading, setCourseLoading] = useState(true);
+  const [courseError, setCourseError] = useState("");
+
+  // Admission Batches
+  const [admissionBatches, setAdmissionBatches] = useState([]);
+  const [admissionBatchLoading, setAdmissionBatchLoading] = useState(true);
+  const [admissionBatchError, setAdmissionBatchError] = useState("");
+
+  // Academic Years
+  const [academicYears, setAcademicYears] = useState([]);
+  const [academicYearLoading, setAcademicYearLoading] = useState(true);
+  const [academicYearError, setAcademicYearError] = useState("");
+
+  // Academic Terms
+  const [academicTerms, setAcademicTerms] = useState([]);
+  const [academicTermLoading, setAcademicTermLoading] = useState(true);
+  const [academicTermError, setAcademicTermError] = useState("");
 
   // Notices
   const [notices, setNotices] = useState([]);
@@ -116,20 +172,20 @@ function AdminDashboard({ user, onLogout }) {
         setAllSections(sectionsData);
 
         // Map students to frontend format.
-       setStudents(
-  studentsData.map((s) => ({
-    id: s.id,
-    sapId: s.sapId ?? "",
-    rollNumber: s.rollNumber ?? "",
-    fullName: s.fullName ?? "",
-    cemail: s.email ?? "",
-    personalEmail: s.personalEmail ?? "",
-    section: s.sectionCode ?? "",
-    sectionId: s.sectionId,
-    status: s.status ?? "Active",
-    department: "",
-  })),
-);
+        setStudents(
+          studentsData.map((s) => ({
+            id: s.id,
+            sapId: s.sapId ?? "",
+            rollNumber: s.rollNumber ?? "",
+            fullName: s.fullName ?? "",
+            cemail: s.email ?? "",
+            personalEmail: s.personalEmail ?? "",
+            section: s.sectionCode ?? "",
+            sectionId: s.sectionId,
+            status: s.status ?? "Active",
+            department: "",
+          })),
+        );
 
         // Only active sections are used in existing dropdowns.
         const activeSections = sectionsData.filter(
@@ -249,22 +305,245 @@ function AdminDashboard({ user, onLogout }) {
     fetchDepartments();
   }, [user?.token]);
 
- useEffect(() => {
-  setDepartments(
-    allDepartments
-      .filter((department) => department.isActive)
-      .map((department) => ({
-        id: department.departmentId,
-        name: department.departmentName,
-        code: department.departmentCode,
+  // Fetch programs
+  useEffect(() => {
+    const fetchPrograms = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
 
-        // Backend-compatible property names
-        departmentId: department.departmentId,
-        departmentName: department.departmentName,
-        departmentCode: department.departmentCode,
-      })),
-  );
-}, [allDepartments]);
+        const response = await fetch("http://localhost:5122/api/Programs", {
+          headers: {
+            Authorization: `Bearer ${user.token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch programs. Status: ${response.status}`,
+          );
+        }
+
+        const programsData = await response.json();
+        console.log("Programs API response:", programsData);
+
+        setPrograms(programsData);
+        setProgramError("");
+      } catch (error) {
+        console.error("Program loading error:", error);
+        setProgramError(error.message || "Unable to load programs.");
+        console.log("Program loading error:", error);
+      } finally {
+        setProgramLoading(false);
+      }
+    };
+
+    fetchPrograms();
+  }, [user?.token]);
+
+  useEffect(() => {
+    setDepartments(
+      allDepartments
+        .filter((department) => department.isActive)
+        .map((department) => ({
+          id: department.departmentId,
+          name: department.departmentName,
+          code: department.departmentCode,
+
+          // Backend-compatible property names
+          departmentId: department.departmentId,
+          departmentName: department.departmentName,
+          departmentCode: department.departmentCode,
+        })),
+    );
+  }, [allDepartments]);
+
+  // Fetch curricula
+  useEffect(() => {
+    const fetchCurricula = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
+
+        const response = await fetch("http://localhost:5122/api/Curricula", {
+          headers: {
+            Authorization: `Bearer ${user.token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch curricula. Status: ${response.status}`,
+          );
+        }
+
+        const curriculaData = await response.json();
+
+        setCurricula(curriculaData);
+        setCurriculumError("");
+      } catch (error) {
+        console.error("Curriculum loading error:", error);
+        setCurriculumError(error.message || "Unable to load curricula.");
+      } finally {
+        setCurriculumLoading(false);
+      }
+    };
+
+    fetchCurricula();
+  }, [user?.token]);
+
+  // Fetch courses
+  useEffect(() => {
+    const fetchCourses = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
+
+        const response = await fetch("http://localhost:5122/api/Courses", {
+          headers: {
+            Authorization: `Bearer ${user.token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch courses. Status: ${response.status}`,
+          );
+        }
+
+        const coursesData = await response.json();
+
+        setCourses(coursesData);
+        setCourseError("");
+      } catch (error) {
+        console.error("Course loading error:", error);
+        setCourseError(error.message || "Unable to load courses.");
+      } finally {
+        setCourseLoading(false);
+      }
+    };
+
+    fetchCourses();
+  }, [user?.token]);
+
+  // Fetch admission batches
+  useEffect(() => {
+    const fetchAdmissionBatches = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
+
+        const response = await fetch(
+          "http://localhost:5122/api/AdmissionBatches",
+          {
+            headers: {
+              Authorization: `Bearer ${user.token}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch admission batches. Status: ${response.status}`,
+          );
+        }
+
+        const batchesData = await response.json();
+
+        setAdmissionBatches(batchesData);
+        setAdmissionBatchError("");
+      } catch (error) {
+        console.error("Admission batch loading error:", error);
+        setAdmissionBatchError(
+          error.message || "Unable to load admission batches.",
+        );
+      } finally {
+        setAdmissionBatchLoading(false);
+      }
+    };
+
+    fetchAdmissionBatches();
+  }, [user?.token]);
+
+  // Fetch academic years
+  useEffect(() => {
+    const fetchAcademicYears = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
+
+        const response = await fetch(
+          "http://localhost:5122/api/AcademicYears",
+          {
+            headers: {
+              Authorization: `Bearer ${user.token}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch academic years. Status: ${response.status}`,
+          );
+        }
+
+        const academicYearsData = await response.json();
+
+        setAcademicYears(academicYearsData);
+        setAcademicYearError("");
+      } catch (error) {
+        console.error("Academic year loading error:", error);
+        setAcademicYearError(error.message || "Unable to load academic years.");
+      } finally {
+        setAcademicYearLoading(false);
+      }
+    };
+
+    fetchAcademicYears();
+  }, [user?.token]);
+
+  // Fetch academic terms
+  useEffect(() => {
+    const fetchAcademicTerms = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
+
+        const response = await fetch(
+          "http://localhost:5122/api/AcademicTerms",
+          {
+            headers: {
+              Authorization: `Bearer ${user.token}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch academic terms. Status: ${response.status}`,
+          );
+        }
+
+        const termsData = await response.json();
+
+        setAcademicTerms(termsData);
+        setAcademicTermError("");
+      } catch (error) {
+        console.error("Academic term loading error:", error);
+        setAcademicTermError(error.message || "Unable to load academic terms.");
+      } finally {
+        setAcademicTermLoading(false);
+      }
+    };
+
+    fetchAcademicTerms();
+  }, [user?.token]);
 
   // Fetch notices
   useEffect(() => {
@@ -410,6 +689,98 @@ function AdminDashboard({ user, onLogout }) {
                 error={departmentError}
               />
             );
+
+          case "managePrograms":
+            return (
+              <ManagePrograms
+                user={user}
+                programs={programs}
+                setPrograms={setPrograms}
+                departments={departments}
+                loading={programLoading}
+                error={programError}
+              />
+            );
+
+          case "manageCurricula":
+            return (
+              <ManageCurricula
+                user={user}
+                curricula={curricula}
+                setCurricula={setCurricula}
+                programs={programs}
+                loading={curriculumLoading}
+                error={curriculumError}
+              />
+            );
+
+          case "manageCourses":
+            return (
+              <ManageCourses
+                user={user}
+                courses={courses}
+                setCourses={setCourses}
+                departments={departments}
+                loading={courseLoading}
+                error={courseError}
+              />
+            );
+
+          case "manageCurriculumCourses":
+            return (
+              <ManageCurriculumCourses
+                user={user}
+                curricula={curricula}
+                courses={courses}
+              />
+            );
+
+          case "manageAdmissionBatches":
+            return (
+              <ManageAdmissionBatches
+                user={user}
+                batches={admissionBatches}
+                setBatches={setAdmissionBatches}
+                programs={programs}
+                curricula={curricula}
+                loading={admissionBatchLoading}
+                error={admissionBatchError}
+              />
+            );
+
+          case "manageAcademicYears":
+            return (
+              <ManageAcademicYears
+                user={user}
+                academicYears={academicYears}
+                setAcademicYears={setAcademicYears}
+                loading={academicYearLoading}
+                error={academicYearError}
+              />
+            );
+
+          case "manageAcademicTerms":
+            return (
+              <ManageAcademicTerms
+                user={user}
+                academicTerms={academicTerms}
+                setAcademicTerms={setAcademicTerms}
+                academicYears={academicYears}
+                loading={academicTermLoading}
+                error={academicTermError}
+              />
+            );
+
+            case "manageClassAssignments":
+  return (
+    <ManageClassAssignments
+      user={user}
+      faculty={faculty}
+      courses={courses}
+      sections={allSections}
+      academicTerms={academicTerms}
+    />
+  );
 
           case "manageSections":
             return (

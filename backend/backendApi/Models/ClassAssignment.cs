@@ -13,6 +13,9 @@ public class ClassAssignment
 
     public int SectionId { get; set; }
     public Section Section { get; set; } = null!;
+    public int? AcademicTermId { get; set; }
+
+public AcademicTerm? AcademicTerm { get; set; }
 
     public ICollection<AttendanceSession> AttendanceSessions { get; set; }
         = new List<AttendanceSession>();

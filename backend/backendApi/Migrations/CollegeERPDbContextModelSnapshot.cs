@@ -22,6 +22,121 @@ namespace backendApi.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("backendApi.Models.AcademicTerm", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AcademicYearId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("TermType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademicYearId", "TermType")
+                        .IsUnique();
+
+                    b.ToTable("AcademicTerms");
+                });
+
+            modelBuilder.Entity("backendApi.Models.AcademicYear", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("AcademicYears");
+                });
+
+            modelBuilder.Entity("backendApi.Models.AdmissionBatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AdmissionYear")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CurriculumId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("ExpectedGraduationDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("ProgramId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurriculumId");
+
+                    b.HasIndex("ProgramId", "AdmissionYear")
+                        .IsUnique();
+
+                    b.ToTable("AdmissionBatches");
+                });
+
             modelBuilder.Entity("backendApi.Models.Assessment", b =>
                 {
                     b.Property<int>("Id")
@@ -115,6 +230,9 @@ namespace backendApi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AcademicTermId")
+                        .HasColumnType("int");
+
                     b.Property<int>("CourseId")
                         .HasColumnType("int");
 
@@ -126,11 +244,13 @@ namespace backendApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AcademicTermId");
+
                     b.HasIndex("SectionId");
 
                     b.HasIndex("TeacherId");
 
-                    b.HasIndex("CourseId", "SectionId")
+                    b.HasIndex("CourseId", "SectionId", "AcademicTermId")
                         .IsUnique();
 
                     b.ToTable("ClassAssignments");
@@ -171,6 +291,71 @@ namespace backendApi.Migrations
                     b.HasIndex("DepartmentId");
 
                     b.ToTable("Courses");
+                });
+
+            modelBuilder.Entity("backendApi.Models.Curriculum", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("ProgramId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("Curricula");
+                });
+
+            modelBuilder.Entity("backendApi.Models.CurriculumCourse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CurriculumId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsMandatory")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SemesterNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId");
+
+                    b.HasIndex("CurriculumId", "CourseId")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumCourses");
                 });
 
             modelBuilder.Entity("backendApi.Models.Department", b =>
@@ -463,6 +648,43 @@ namespace backendApi.Migrations
                     b.ToTable("NoticeRecipients");
                 });
 
+            modelBuilder.Entity("backendApi.Models.Program", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DurationYears")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("DepartmentId");
+
+                    b.ToTable("Programs");
+                });
+
             modelBuilder.Entity("backendApi.Models.Section", b =>
                 {
                     b.Property<int>("Id")
@@ -500,6 +722,9 @@ namespace backendApi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AdmissionBatchId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Email")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
@@ -531,6 +756,8 @@ namespace backendApi.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AdmissionBatchId");
 
                     b.HasIndex("RollNumber")
                         .IsUnique();
@@ -691,6 +918,36 @@ namespace backendApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("backendApi.Models.AcademicTerm", b =>
+                {
+                    b.HasOne("backendApi.Models.AcademicYear", "AcademicYear")
+                        .WithMany("AcademicTerms")
+                        .HasForeignKey("AcademicYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcademicYear");
+                });
+
+            modelBuilder.Entity("backendApi.Models.AdmissionBatch", b =>
+                {
+                    b.HasOne("backendApi.Models.Curriculum", "Curriculum")
+                        .WithMany("AdmissionBatches")
+                        .HasForeignKey("CurriculumId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("backendApi.Models.Program", "Program")
+                        .WithMany("AdmissionBatches")
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Curriculum");
+
+                    b.Navigation("Program");
+                });
+
             modelBuilder.Entity("backendApi.Models.Assessment", b =>
                 {
                     b.HasOne("backendApi.Models.ClassAssignment", "ClassAssignment")
@@ -734,6 +991,11 @@ namespace backendApi.Migrations
 
             modelBuilder.Entity("backendApi.Models.ClassAssignment", b =>
                 {
+                    b.HasOne("backendApi.Models.AcademicTerm", "AcademicTerm")
+                        .WithMany("ClassAssignments")
+                        .HasForeignKey("AcademicTermId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("backendApi.Models.Course", "Course")
                         .WithMany("ClassAssignments")
                         .HasForeignKey("CourseId")
@@ -752,6 +1014,8 @@ namespace backendApi.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("AcademicTerm");
+
                     b.Navigation("Course");
 
                     b.Navigation("Section");
@@ -768,6 +1032,36 @@ namespace backendApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Department");
+                });
+
+            modelBuilder.Entity("backendApi.Models.Curriculum", b =>
+                {
+                    b.HasOne("backendApi.Models.Program", "Program")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Program");
+                });
+
+            modelBuilder.Entity("backendApi.Models.CurriculumCourse", b =>
+                {
+                    b.HasOne("backendApi.Models.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("backendApi.Models.Curriculum", "Curriculum")
+                        .WithMany("CurriculumCourses")
+                        .HasForeignKey("CurriculumId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("Curriculum");
                 });
 
             modelBuilder.Entity("backendApi.Models.Department", b =>
@@ -857,6 +1151,17 @@ namespace backendApi.Migrations
                     b.Navigation("Notice");
                 });
 
+            modelBuilder.Entity("backendApi.Models.Program", b =>
+                {
+                    b.HasOne("backendApi.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+                });
+
             modelBuilder.Entity("backendApi.Models.Section", b =>
                 {
                     b.HasOne("backendApi.Models.Department", "Department")
@@ -870,11 +1175,18 @@ namespace backendApi.Migrations
 
             modelBuilder.Entity("backendApi.Models.Student", b =>
                 {
+                    b.HasOne("backendApi.Models.AdmissionBatch", "AdmissionBatch")
+                        .WithMany("Students")
+                        .HasForeignKey("AdmissionBatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("backendApi.Models.Section", "Section")
                         .WithMany("Students")
                         .HasForeignKey("SectionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("AdmissionBatch");
 
                     b.Navigation("Section");
                 });
@@ -918,6 +1230,21 @@ namespace backendApi.Migrations
                     b.Navigation("Teacher");
                 });
 
+            modelBuilder.Entity("backendApi.Models.AcademicTerm", b =>
+                {
+                    b.Navigation("ClassAssignments");
+                });
+
+            modelBuilder.Entity("backendApi.Models.AcademicYear", b =>
+                {
+                    b.Navigation("AcademicTerms");
+                });
+
+            modelBuilder.Entity("backendApi.Models.AdmissionBatch", b =>
+                {
+                    b.Navigation("Students");
+                });
+
             modelBuilder.Entity("backendApi.Models.Assessment", b =>
                 {
                     b.Navigation("Marks");
@@ -942,6 +1269,13 @@ namespace backendApi.Migrations
                     b.Navigation("ClassAssignments");
                 });
 
+            modelBuilder.Entity("backendApi.Models.Curriculum", b =>
+                {
+                    b.Navigation("AdmissionBatches");
+
+                    b.Navigation("CurriculumCourses");
+                });
+
             modelBuilder.Entity("backendApi.Models.Department", b =>
                 {
                     b.Navigation("Courses");
@@ -958,6 +1292,11 @@ namespace backendApi.Migrations
                     b.Navigation("ReadStatuses");
 
                     b.Navigation("Recipients");
+                });
+
+            modelBuilder.Entity("backendApi.Models.Program", b =>
+                {
+                    b.Navigation("AdmissionBatches");
                 });
 
             modelBuilder.Entity("backendApi.Models.Section", b =>

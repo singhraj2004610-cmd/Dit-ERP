@@ -1,6 +1,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using backendApi.Models;
+using AcademicProgram = backendApi.Models.Program;
 
 namespace backendApi.Data;
 
@@ -17,28 +18,40 @@ public class CollegeERPDbContext : DbContext
     public DbSet<Section> Sections => Set<Section>();
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Course> Courses => Set<Course>();
+    // Academic Structure
+    public DbSet<AcademicProgram> Programs => Set<AcademicProgram>();
+
+    public DbSet<AdmissionBatch> AdmissionBatches => Set<AdmissionBatch>();
+
+    public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
+
+    public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
+
+    public DbSet<Curriculum> Curricula => Set<Curriculum>();
+
+    public DbSet<CurriculumCourse> CurriculumCourses => Set<CurriculumCourse>();
     public DbSet<ClassAssignment> ClassAssignments => Set<ClassAssignment>();
     public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<Mark> Marks => Set<Mark>();
     public DbSet<Timetable> Timetables => Set<Timetable>();
-public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
-public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>();
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
+    public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>();
 
     public DbSet<Notice> Notices => Set<Notice>();
-public DbSet<NoticeRecipient> NoticeRecipients => Set<NoticeRecipient>();
-public DbSet<NoticeReadStatus> NoticeReadStatuses => Set<NoticeReadStatus>();
-public DbSet<NoticeAttachment> NoticeAttachments => Set<NoticeAttachment>();
+    public DbSet<NoticeRecipient> NoticeRecipients => Set<NoticeRecipient>();
+    public DbSet<NoticeReadStatus> NoticeReadStatuses => Set<NoticeReadStatus>();
+    public DbSet<NoticeAttachment> NoticeAttachments => Set<NoticeAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
         // Department identity configuration
-modelBuilder.Entity<Department>()
-    .Property(d => d.DepartmentId)
-    .UseIdentityColumn();
+        modelBuilder.Entity<Department>()
+            .Property(d => d.DepartmentId)
+            .UseIdentityColumn();
 
         // Unique identifiers
         modelBuilder.Entity<Teacher>()
@@ -49,14 +62,14 @@ modelBuilder.Entity<Department>()
             .HasIndex(s => s.Code)
             .IsUnique();
 
-            modelBuilder.Entity<Student>()
-    .HasIndex(s => s.RollNumber)
-    .IsUnique();
+        modelBuilder.Entity<Student>()
+.HasIndex(s => s.RollNumber)
+.IsUnique();
 
-     modelBuilder.Entity<Student>()
-    .HasIndex(s => s.SapId)
-    .IsUnique()
-    .HasFilter("[SapId] IS NOT NULL");
+        modelBuilder.Entity<Student>()
+       .HasIndex(s => s.SapId)
+       .IsUnique()
+       .HasFilter("[SapId] IS NOT NULL");
 
         modelBuilder.Entity<Course>()
             .HasIndex(c => c.Code)
@@ -105,9 +118,16 @@ modelBuilder.Entity<Department>()
             .HasFilter("[HODTeacherId] IS NOT NULL");
 
         // One teacher per course per section
+        // Prevent duplicate course assignments within the same section and term.
         modelBuilder.Entity<ClassAssignment>()
-            .HasIndex(a => new { a.CourseId, a.SectionId })
-            .IsUnique();
+            .HasIndex(a => new
+            {
+                a.CourseId,
+                a.SectionId,
+                a.AcademicTermId
+            })
+            .IsUnique()
+            .HasFilter(null);
 
         // Attendance session uniqueness
         modelBuilder.Entity<AttendanceSession>()
@@ -269,15 +289,15 @@ modelBuilder.Entity<Department>()
             })
             .IsUnique();
 
-            // Prevent duplicate general audience targets.
-modelBuilder.Entity<NoticeRecipient>()
-    .HasIndex(r => new
-    {
-        r.NoticeId,
-        r.RecipientType
-    })
-    .IsUnique()
-    .HasFilter("[RecipientReferenceId] IS NULL");
+        // Prevent duplicate general audience targets.
+        modelBuilder.Entity<NoticeRecipient>()
+            .HasIndex(r => new
+            {
+                r.NoticeId,
+                r.RecipientType
+            })
+            .IsUnique()
+            .HasFilter("[RecipientReferenceId] IS NULL");
 
         // NoticeReadStatus: Notice relationship
         modelBuilder.Entity<NoticeReadStatus>()
@@ -332,51 +352,150 @@ modelBuilder.Entity<NoticeRecipient>()
                 "CK_NoticeAttachments_FileSize",
                 "[FileSize] > 0 AND [FileSize] <= 10485760"));
 
-                // UserAccount configuration
-modelBuilder.Entity<UserAccount>()
-    .HasIndex(u => u.NormalizedEmail)
-    .IsUnique();
+        // UserAccount configuration
+        modelBuilder.Entity<UserAccount>()
+            .HasIndex(u => u.NormalizedEmail)
+            .IsUnique();
 
-    // EmailOutbox configuration
-modelBuilder.Entity<EmailOutbox>()
-    .HasIndex(e => new
-    {
-        e.Status,
-        e.NextAttemptAtUtc
-    });
+        // EmailOutbox configuration
+        modelBuilder.Entity<EmailOutbox>()
+            .HasIndex(e => new
+            {
+                e.Status,
+                e.NextAttemptAtUtc
+            });
 
-modelBuilder.Entity<UserAccount>()
-    .HasIndex(u => u.TeacherId)
-    .IsUnique()
-    .HasFilter("[TeacherId] IS NOT NULL");
+        modelBuilder.Entity<UserAccount>()
+            .HasIndex(u => u.TeacherId)
+            .IsUnique()
+            .HasFilter("[TeacherId] IS NOT NULL");
 
-modelBuilder.Entity<UserAccount>()
-    .HasIndex(u => u.StudentId)
-    .IsUnique()
-    .HasFilter("[StudentId] IS NOT NULL");
+        modelBuilder.Entity<UserAccount>()
+            .HasIndex(u => u.StudentId)
+            .IsUnique()
+            .HasFilter("[StudentId] IS NOT NULL");
 
-// Teacher account relationship
-modelBuilder.Entity<UserAccount>()
-    .HasOne(u => u.Teacher)
-    .WithMany()
-    .HasForeignKey(u => u.TeacherId)
-    .OnDelete(DeleteBehavior.Restrict);
+        // Teacher account relationship
+        modelBuilder.Entity<UserAccount>()
+            .HasOne(u => u.Teacher)
+            .WithMany()
+            .HasForeignKey(u => u.TeacherId)
+            .OnDelete(DeleteBehavior.Restrict);
 
-// Student account relationship
-modelBuilder.Entity<UserAccount>()
-    .HasOne(u => u.Student)
-    .WithMany()
-    .HasForeignKey(u => u.StudentId)
-    .OnDelete(DeleteBehavior.Restrict);
+        // Student account relationship
+        modelBuilder.Entity<UserAccount>()
+            .HasOne(u => u.Student)
+            .WithMany()
+            .HasForeignKey(u => u.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
-// Validate account role and linked profile.
-modelBuilder.Entity<UserAccount>()
-    .ToTable(t => t.HasCheckConstraint(
-        "CK_UserAccounts_RoleProfile",
-        "([Role] = 'Admin' AND [TeacherId] IS NULL AND [StudentId] IS NULL) OR " +
-        "([Role] = 'Teacher' AND [TeacherId] IS NOT NULL AND [StudentId] IS NULL) OR " +
-        "([Role] = 'Student' AND [TeacherId] IS NULL AND [StudentId] IS NOT NULL)"
-    ));
+        // Validate account role and linked profile.
+        modelBuilder.Entity<UserAccount>()
+            .ToTable(t => t.HasCheckConstraint(
+                "CK_UserAccounts_RoleProfile",
+                "([Role] = 'Admin' AND [TeacherId] IS NULL AND [StudentId] IS NULL) OR " +
+                "([Role] = 'Teacher' AND [TeacherId] IS NOT NULL AND [StudentId] IS NULL) OR " +
+                "([Role] = 'Student' AND [TeacherId] IS NULL AND [StudentId] IS NOT NULL)"
+            ));
+
+
+        // ==========================================
+        // ACADEMIC STRUCTURE RELATIONSHIPS
+        // ==========================================
+
+        // Program -> Department
+        modelBuilder.Entity<AcademicProgram>()
+             .HasOne(p => p.Department)
+             .WithMany()
+             .HasForeignKey(p => p.DepartmentId)
+             .OnDelete(DeleteBehavior.Restrict);
+
+        // AdmissionBatch -> Program
+        modelBuilder.Entity<AdmissionBatch>()
+            .HasOne(b => b.Program)
+            .WithMany(p => p.AdmissionBatches)
+            .HasForeignKey(b => b.ProgramId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // AdmissionBatch -> Curriculum
+        modelBuilder.Entity<AdmissionBatch>()
+            .HasOne(b => b.Curriculum)
+            .WithMany(c => c.AdmissionBatches)
+            .HasForeignKey(b => b.CurriculumId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // AcademicTerm -> AcademicYear
+        modelBuilder.Entity<AcademicTerm>()
+            .HasOne(t => t.AcademicYear)
+            .WithMany(y => y.AcademicTerms)
+            .HasForeignKey(t => t.AcademicYearId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Curriculum -> Program
+        modelBuilder.Entity<Curriculum>()
+            .HasOne(c => c.Program)
+            .WithMany()
+            .HasForeignKey(c => c.ProgramId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // CurriculumCourse -> Curriculum
+        modelBuilder.Entity<CurriculumCourse>()
+            .HasOne(cc => cc.Curriculum)
+            .WithMany(c => c.CurriculumCourses)
+            .HasForeignKey(cc => cc.CurriculumId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // CurriculumCourse -> Course
+        modelBuilder.Entity<CurriculumCourse>()
+            .HasOne(cc => cc.Course)
+            .WithMany()
+            .HasForeignKey(cc => cc.CourseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Student -> AdmissionBatch
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.AdmissionBatch)
+            .WithMany(b => b.Students)
+            .HasForeignKey(s => s.AdmissionBatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // ClassAssignment -> AcademicTerm
+        modelBuilder.Entity<ClassAssignment>()
+            .HasOne(a => a.AcademicTerm)
+            .WithMany(t => t.ClassAssignments)
+            .HasForeignKey(a => a.AcademicTermId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+
+        // ==========================================
+        // ACADEMIC STRUCTURE UNIQUE INDEXES
+        // ==========================================
+
+        modelBuilder.Entity<AcademicProgram>()
+            .HasIndex(p => p.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<AdmissionBatch>()
+            .HasIndex(b => new { b.ProgramId, b.AdmissionYear })
+            .IsUnique();
+
+        modelBuilder.Entity<AcademicYear>()
+            .HasIndex(y => y.Name)
+            .IsUnique();
+
+        modelBuilder.Entity<AcademicTerm>()
+            .HasIndex(t => new { t.AcademicYearId, t.TermType })
+            .IsUnique();
+
+        modelBuilder.Entity<Curriculum>()
+            .HasIndex(c => new { c.ProgramId, c.Version })
+            .IsUnique();
+
+        modelBuilder.Entity<CurriculumCourse>()
+            .HasIndex(cc => new { cc.CurriculumId, cc.CourseId })
+            .IsUnique();
+
+
 
     }
 
