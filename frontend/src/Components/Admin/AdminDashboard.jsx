@@ -16,6 +16,7 @@ import ManageAdmissionBatches from "./pages/ManageAdmissionBatches";
 import ManageAcademicYears from "./pages/ManageAcademicYears";
 import ManageAcademicTerms from "./pages/ManageAcademicTerms";
 import ManageClassAssignments from "./pages/ManageClassAssignments";
+import ManagePasswords from "./pages/ManagePasswords";
 
 const pageLabels = {
   dashboard: "Admin Dashboard",
@@ -35,6 +36,7 @@ const pageLabels = {
   manageAcademicTerms: "Academic Term Management",
   manageCurricula: "Curriculum Management",
   manageClassAssignments: "Class Assignment Management",
+  managePasswords: "Manage Passwords",
 };
 
 const menus = [
@@ -51,7 +53,10 @@ const menus = [
   {
     title: "User Accounts",
     subtitle: "Create & Import",
-    items: [{ label: "Create Users", page: "createUsers" }],
+   items: [
+  { label: "Create Users", page: "createUsers" },
+  { label: "Manage Passwords", page: "managePasswords" },
+],
   },
   {
     title: "Academics",
@@ -257,22 +262,36 @@ function AdminDashboard({ user, onLogout }) {
 
         const facultyData = await response.json();
 
-        setFaculty(
-          facultyData.map((t) => ({
-            id: t.id,
-            employeeId: t.employeeId ?? "",
-            fullName: t.fullName ?? "",
-            designation: t.designation ?? "",
-            departmentId: t.departmentId,
-            department: t.departmentName ?? "",
-            departmentName: t.departmentName ?? "",
-            phone: t.phone ?? "",
-            personalEmail: t.personalEmail ?? "",
-            email: t.email ?? "",
-            cemail: t.email ?? "",
-            isActive: t.isActive,
-          })),
-        );
+       setFaculty(
+  facultyData.map((t) => ({
+    id: t.id,
+    employeeId: t.employeeId ?? "",
+    fullName: t.fullName ?? "",
+    designation: t.designation ?? "",
+    departmentId: t.departmentId,
+    department: t.departmentName ?? "",
+    departmentName: t.departmentName ?? "",
+    phone: t.phone ?? "",
+    personalEmail: t.personalEmail ?? "",
+    email: t.email ?? "",
+    cemail: t.email ?? "",
+
+    // Additional faculty profile details
+    dateOfBirth: t.dateOfBirth
+      ? t.dateOfBirth.split("T")[0]
+      : "",
+    gender: t.gender ?? "",
+    permanentAddress: t.permanentAddress ?? "",
+    qualification: t.qualification ?? "",
+    specialization: t.specialization ?? "",
+    joiningDate: t.joiningDate
+      ? t.joiningDate.split("T")[0]
+      : "",
+    profilePhotoPath: t.profilePhotoPath ?? "",
+
+    isActive: t.isActive,
+  })),
+);
 
         setFacultyError("");
       } catch (error) {
@@ -703,6 +722,9 @@ function AdminDashboard({ user, onLogout }) {
                 departmentError={departmentError}
               />
             );
+
+            case "managePasswords":
+  return <ManagePasswords user={user} />;
 
           case "manageDepartments":
             return (

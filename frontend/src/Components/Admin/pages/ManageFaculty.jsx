@@ -29,6 +29,12 @@ function ManageFaculty({
     departmentId: "",
     phone: "",
     personalEmail: "",
+    dateOfBirth: "",
+    gender: "",
+    permanentAddress: "",
+    qualification: "",
+    specialization: "",
+    joiningDate: "",
     isActive: true,
   };
 
@@ -44,27 +50,44 @@ function ManageFaculty({
       (f.department || "").toLowerCase().includes(q)
   );
 
- const getDepartmentName = (departmentId) => {
-  const department = departments.find(
-    (d) =>
-      Number(d.departmentId ?? d.id) === Number(departmentId)
-  );
+  const getDepartmentName = (departmentId) => {
+    const department = departments.find(
+      (d) =>
+        Number(d.departmentId ?? d.id) === Number(departmentId)
+    );
 
-  return department?.departmentName ?? department?.name ?? "";
-};
+    return department?.departmentName ?? department?.name ?? "";
+  };
 
   const mapTeacher = (teacher) => ({
     id: teacher.id,
-    employeeId: teacher.employeeId,
-    fullName: teacher.fullName,
-    designation: teacher.designation || "",
+    employeeId: teacher.employeeId ?? "",
+    fullName: teacher.fullName ?? "",
+    designation: teacher.designation ?? "",
     departmentId: teacher.departmentId,
-    department: teacher.departmentName || getDepartmentName(teacher.departmentId),
-    departmentName: teacher.departmentName || getDepartmentName(teacher.departmentId),
-    phone: teacher.phone || "",
-    personalEmail: teacher.personalEmail || "",
-    email: teacher.email || "",
-    cemail: teacher.email || "",
+    department:
+      teacher.departmentName ||
+      getDepartmentName(teacher.departmentId),
+    departmentName:
+      teacher.departmentName ||
+      getDepartmentName(teacher.departmentId),
+    phone: teacher.phone ?? "",
+    personalEmail: teacher.personalEmail ?? "",
+    email: teacher.email ?? "",
+    cemail: teacher.email ?? "",
+
+    dateOfBirth: teacher.dateOfBirth
+      ? teacher.dateOfBirth.split("T")[0]
+      : "",
+    gender: teacher.gender ?? "",
+    permanentAddress: teacher.permanentAddress ?? "",
+    qualification: teacher.qualification ?? "",
+    specialization: teacher.specialization ?? "",
+    joiningDate: teacher.joiningDate
+      ? teacher.joiningDate.split("T")[0]
+      : "",
+    profilePhotoPath: teacher.profilePhotoPath ?? "",
+
     isActive: teacher.isActive,
   });
 
@@ -90,12 +113,21 @@ function ManageFaculty({
     setEditingTeacher(teacher);
 
     setFormData({
-      employeeId: teacher.employeeId || "",
-      fullName: teacher.fullName || "",
-      designation: teacher.designation || "",
-      departmentId: String(teacher.departmentId || ""),
-      phone: teacher.phone || "",
-      personalEmail: teacher.personalEmail || "",
+      employeeId: teacher.employeeId ?? "",
+      fullName: teacher.fullName ?? "",
+      designation: teacher.designation ?? "",
+      departmentId:
+        teacher.departmentId != null
+          ? String(teacher.departmentId)
+          : "",
+      phone: teacher.phone ?? "",
+      personalEmail: teacher.personalEmail ?? "",
+      dateOfBirth: teacher.dateOfBirth ?? "",
+      gender: teacher.gender ?? "",
+      permanentAddress: teacher.permanentAddress ?? "",
+      qualification: teacher.qualification ?? "",
+      specialization: teacher.specialization ?? "",
+      joiningDate: teacher.joiningDate ?? "",
       isActive: teacher.isActive,
     });
 
@@ -125,6 +157,14 @@ function ManageFaculty({
       departmentId: Number(formData.departmentId),
       phone: formData.phone.trim() || null,
       personalEmail: formData.personalEmail.trim(),
+
+      dateOfBirth: formData.dateOfBirth || null,
+      gender: formData.gender || null,
+      permanentAddress: formData.permanentAddress.trim() || null,
+      qualification: formData.qualification.trim() || null,
+      specialization: formData.specialization.trim() || null,
+      joiningDate: formData.joiningDate || null,
+
       isActive: formData.isActive,
     };
 
@@ -167,6 +207,7 @@ function ManageFaculty({
         setActionSuccess("Faculty updated successfully.");
       } else {
         setFaculty((prev) => [...prev, savedTeacher]);
+
         setActionSuccess(
           "Faculty created successfully. Initial login credentials have been queued for email delivery."
         );
@@ -431,13 +472,19 @@ function ManageFaculty({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <p><strong>Employee ID:</strong> {selectedTeacher.employeeId}</p>
-            <p><strong>Name:</strong> {selectedTeacher.fullName}</p>
+            <p><strong>Employee ID:</strong> {selectedTeacher.employeeId || "—"}</p>
+            <p><strong>Name:</strong> {selectedTeacher.fullName || "—"}</p>
             <p><strong>Designation:</strong> {selectedTeacher.designation || "—"}</p>
             <p><strong>Department:</strong> {selectedTeacher.department || "—"}</p>
             <p><strong>College Email:</strong> {selectedTeacher.cemail || "—"}</p>
             <p><strong>Personal Email:</strong> {selectedTeacher.personalEmail || "—"}</p>
             <p><strong>Phone:</strong> {selectedTeacher.phone || "—"}</p>
+            <p><strong>Date of Birth:</strong> {selectedTeacher.dateOfBirth || "—"}</p>
+            <p><strong>Gender:</strong> {selectedTeacher.gender || "—"}</p>
+            <p><strong>Permanent Address:</strong> {selectedTeacher.permanentAddress || "—"}</p>
+            <p><strong>Qualification:</strong> {selectedTeacher.qualification || "—"}</p>
+            <p><strong>Specialization:</strong> {selectedTeacher.specialization || "—"}</p>
+            <p><strong>Date of Joining:</strong> {selectedTeacher.joiningDate || "—"}</p>
             <p><strong>Status:</strong> {selectedTeacher.isActive ? "Active" : "Inactive"}</p>
           </div>
         </div>
@@ -491,10 +538,10 @@ function ManageFaculty({
 
                 {departments.map((department) => (
                   <option
-                    key={department.departmentId}
-                    value={department.departmentId}
+                    key={department.departmentId ?? department.id}
+                    value={department.departmentId ?? department.id}
                   >
-                    {department.departmentName}
+                    {department.departmentName ?? department.name}
                   </option>
                 ))}
               </select>
@@ -518,6 +565,77 @@ function ManageFaculty({
                 required
                 className="border rounded-lg px-3 py-2"
               />
+
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Date of Birth
+                </label>
+                <input
+                  type="date"
+                  name="dateOfBirth"
+                  value={formData.dateOfBirth}
+                  onChange={handleChange}
+                  className="border rounded-lg px-3 py-2 w-full"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Gender
+                </label>
+                <select
+                  name="gender"
+                  value={formData.gender}
+                  onChange={handleChange}
+                  className="border rounded-lg px-3 py-2 w-full"
+                >
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <input
+                name="qualification"
+                value={formData.qualification}
+                onChange={handleChange}
+                placeholder="Qualification"
+                maxLength={150}
+                className="border rounded-lg px-3 py-2"
+              />
+
+              <input
+                name="specialization"
+                value={formData.specialization}
+                onChange={handleChange}
+                placeholder="Specialization"
+                maxLength={200}
+                className="border rounded-lg px-3 py-2"
+              />
+
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">
+                  Date of Joining
+                </label>
+                <input
+                  type="date"
+                  name="joiningDate"
+                  value={formData.joiningDate}
+                  onChange={handleChange}
+                  className="border rounded-lg px-3 py-2 w-full"
+                />
+              </div>
+
+              <textarea
+                name="permanentAddress"
+                value={formData.permanentAddress}
+                onChange={handleChange}
+                placeholder="Permanent Address"
+                maxLength={500}
+                rows={3}
+                className="border rounded-lg px-3 py-2 md:col-span-2"
+              />
             </div>
 
             <label className="flex items-center gap-2 mt-4 text-sm">
@@ -533,6 +651,7 @@ function ManageFaculty({
             <p className="text-xs text-gray-500 mt-3">
               College email is generated automatically using the Employee ID.
               For new faculty, initial login credentials are queued for email delivery.
+              Profile photo upload is not available yet.
             </p>
 
             <div className="flex flex-wrap gap-3 mt-5">

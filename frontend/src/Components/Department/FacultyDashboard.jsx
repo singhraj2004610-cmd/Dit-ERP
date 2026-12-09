@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
-import photo from "../../assets/react.svg";
-import { faculty, students, todayClasses } from "./data";
+
+const API_URL = "http://localhost:5122/api";
 
 function StatCard({ top, big, small, icon, value }) {
   return (
@@ -13,6 +13,7 @@ function StatCard({ top, big, small, icon, value }) {
           {small}
         </span>
       </p>
+
       <p className="bg-white p-4 text-center">
         <span className="text-3xl">{icon}</span> {value}
       </p>
@@ -21,15 +22,76 @@ function StatCard({ top, big, small, icon, value }) {
 }
 
 function FacultyDashboard({ user, onSelectPage }) {
-  const pendingAttendance = todayClasses.filter((c) => !c.marked).length;
+  const token = user?.token;
+
+  const [assignments, setAssignments] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
 
   const [notices, setNotices] = useState([]);
   const [noticeLoading, setNoticeLoading] = useState(true);
   const [noticeError, setNoticeError] = useState("");
 
-  const token = user?.token;
+  // Fetch teacher's assigned classes and students
+  useEffect(() => {
+    let cancelled = false;
 
-  // Fetch notices belonging to the logged-in teacher
+    const fetchDashboardData = async () => {
+      try {
+        setDataLoading(true);
+        setDataError("");
+
+        if (!token) {
+          throw new Error("Authentication token is missing.");
+        }
+
+        const headers = {
+          Authorization: `Bearer ${token}`,
+        };
+
+        const [assignmentsResponse, studentsResponse] =
+          await Promise.all([
+            fetch(`${API_URL}/ClassAssignments/my`, { headers }),
+            fetch(`${API_URL}/Students/my-classes`, { headers }),
+          ]);
+
+        if (!assignmentsResponse.ok) {
+          throw new Error("Unable to load assigned classes.");
+        }
+
+        if (!studentsResponse.ok) {
+          throw new Error("Unable to load assigned students.");
+        }
+
+        const assignmentsData = await assignmentsResponse.json();
+        const studentsData = await studentsResponse.json();
+
+        if (!cancelled) {
+          setAssignments(assignmentsData);
+          setStudents(studentsData);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setDataError(
+            error.message || "Unable to load dashboard data."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setDataLoading(false);
+        }
+      }
+    };
+
+    fetchDashboardData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  // Fetch notices
   useEffect(() => {
     let cancelled = false;
 
@@ -42,14 +104,11 @@ function FacultyDashboard({ user, onSelectPage }) {
           throw new Error("Authentication token is missing.");
         }
 
-        const response = await fetch(
-          "http://localhost:5122/api/Notices",
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
+        const response = await fetch(`${API_URL}/Notices`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
 
         if (!response.ok) {
           throw new Error("Unable to load notices.");
@@ -73,9 +132,7 @@ function FacultyDashboard({ user, onSelectPage }) {
         }
       } catch (error) {
         if (!cancelled) {
-          setNoticeError(
-            error.message || "Unable to load notices."
-          );
+          setNoticeError(error.message || "Unable to load notices.");
         }
       } finally {
         if (!cancelled) {
@@ -91,6 +148,15 @@ function FacultyDashboard({ user, onSelectPage }) {
     };
   }, [token]);
 
+  const teacherName =
+    assignments[0]?.teacherName || user?.name || "Faculty";
+
+  const employeeId =
+    assignments[0]?.employeeId || user?.displayId || "—";
+
+  const departmentName =
+    assignments[0]?.departmentName || "Not available";
+
   return (
     <div>
       <h1 className="text-center text-purple-900 mb-10 font-bold font-serif text-xl">
@@ -98,98 +164,151 @@ function FacultyDashboard({ user, onSelectPage }) {
       </h1>
 
       <div className="grid grid-rows-[auto_minmax(0,1fr)] h-[calc(100vh-8rem)] min-h-[640px] bg-blue-100 gap-6 rounded-xl p-6 mx-15">
-        {/* up grid */}
+
+        {/* Upper section */}
         <div className="grid grid-cols-2 grid-rows-[auto] content-start gap-8 min-h-0">
+
           <div className="flex flex-col gap-6">
+
             <div className="grid grid-cols-2 gap-6 h-17">
-              <StatCard top="Classes" big="Today's" small="Classes" icon="📚" value={todayClasses.length} />
-              <StatCard top="Total" big="Students" small="Assigned" icon="🎓" value={students.length} />
+              <StatCard
+                top="Total"
+                big="Assigned"
+                small="Classes"
+                icon="📚"
+                value={dataLoading ? "..." : assignments.length}
+              />
+
+              <StatCard
+                top="Total"
+                big="Students"
+                small="Assigned"
+                icon="🎓"
+                value={dataLoading ? "..." : students.length}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-6 h-17">
-              <StatCard top="Attendance" big="Pending" small="Today" icon="📝" value={pendingAttendance} />
-              <StatCard top="Marks" big="Entry" small="Pending" icon="📊" value={1} />
+              <StatCard
+                top="Attendance"
+                big="Pending"
+                small="Today"
+                icon="📝"
+                value="—"
+              />
+
+              <StatCard
+                top="Marks"
+                big="Entry"
+                small="Pending"
+                icon="📊"
+                value="—"
+              />
             </div>
 
             <div className="bg-white p-3 rounded-lg">
               <p>Department</p>
               <p className="bg-blue-50 inline-block px-3 py-2">
-                {faculty.department}
+                {departmentName}
               </p>
             </div>
+
           </div>
 
+          {/* Teacher information */}
           <div className="bg-white flex flex-col justify-between p-8 rounded-lg min-h-0">
-            <div className="flex flex-row space-x-2">
-              <img
-                className="h-24 w-24 rounded-full object-cover"
-                src={photo}
-                alt="Faculty Profile"
-              />
+
+            <div className="flex flex-row space-x-4 items-center">
+              <div className="h-24 w-24 rounded-full bg-blue-100 flex items-center justify-center text-4xl">
+                👨‍🏫
+              </div>
 
               <div className="flex flex-col items-start text-left space-y-2">
-                <p className="text-xl font-bold">{faculty.name}</p>
-                <p className="text-sm">{faculty.designation}</p>
-                <p className="text-sm">{faculty.phone}</p>
-                <p className="text-sm">{faculty.email}</p>
-                <p className="text-sm">{faculty.qualification}</p>
+                <p className="text-xl font-bold">{teacherName}</p>
+                <p className="text-sm">Faculty Member</p>
+                <p className="text-sm">
+                  Employee ID: {employeeId}
+                </p>
+                <p className="text-sm">
+                  {departmentName}
+                </p>
               </div>
             </div>
 
             <div className="flex flex-wrap justify-around gap-3 text-xs border-t pt-2">
-              <p>Employee ID : {faculty.empId}</p>
-              <p>Joined : {faculty.joined}</p>
-              <p>Dept : CSE</p>
+              <p>Assigned Classes: {assignments.length}</p>
+              <p>Assigned Students: {students.length}</p>
             </div>
+
           </div>
         </div>
 
-        {/* down grid */}
+        {/* Lower section */}
         <div className="grid grid-cols-2 gap-6 min-h-0">
+
+          {/* Assigned classes */}
           <div className="bg-white flex flex-col p-6 gap-4 rounded-lg min-h-0">
+
             <p className="text-xs text-blue-900">
-              <span className="text-3xl">🗓️</span> Today's Timetable
+              <span className="text-3xl">🗓️</span> My Assigned Classes
             </p>
 
             <div className="flex flex-col gap-4 overflow-y-auto min-h-0 pr-1">
-              {todayClasses.map((c, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between bg-blue-50 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                >
-                  <div>
-                    <p className="font-semibold">
-                      {c.code} · {c.name}
-                    </p>
-                    <p className="text-xs text-gray-600">
-                      {c.time} · {c.section} · Room {c.room}
-                    </p>
-                  </div>
 
-                  {c.marked ? (
-                    <span className="text-green-700 text-xs font-bold">
-                      Marked ✓
-                    </span>
-                  ) : (
+              {dataLoading ? (
+                <p className="text-sm text-gray-500">
+                  Loading assigned classes...
+                </p>
+              ) : dataError ? (
+                <p className="text-sm text-red-600">
+                  {dataError}
+                </p>
+              ) : assignments.length === 0 ? (
+                <p className="text-sm text-gray-500">
+                  No classes have been assigned to you.
+                </p>
+              ) : (
+                assignments.map((assignment) => (
+                  <div
+                    key={assignment.id}
+                    className="flex items-center justify-between bg-blue-50 border border-gray-200 rounded-lg px-3 py-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-semibold">
+                        {assignment.courseCode} · {assignment.courseName}
+                      </p>
+
+                      <p className="text-xs text-gray-600 mt-1">
+                        Section: {assignment.sectionCode}
+                      </p>
+
+                      <p className="text-xs text-gray-600">
+                        {assignment.academicTermName || "Term not specified"}
+                      </p>
+                    </div>
+
                     <button
                       onClick={() => onSelectPage("markAttendance")}
-                      className="bg-blue-950 hover:bg-blue-800 text-white text-xs px-3 py-1 rounded"
+                      className="bg-blue-950 hover:bg-blue-800 text-white text-xs px-3 py-2 rounded"
                     >
-                      Mark Attendance
+                      Attendance
                     </button>
-                  )}
-                </div>
-              ))}
+                  </div>
+                ))
+              )}
+
             </div>
           </div>
 
-          {/* Notices & Alerts */}
+          {/* Notices */}
           <div className="bg-white flex flex-col p-6 gap-4 rounded-lg min-h-0">
+
             <p className="text-xs text-blue-900">
               <span className="text-3xl text-red-800">📢</span> Notices & Alerts
             </p>
 
             <div className="flex flex-col gap-4 overflow-y-auto min-h-0 pr-1">
+
               {noticeLoading ? (
                 <p className="text-sm text-gray-500">
                   Loading notices...
@@ -220,8 +339,10 @@ function FacultyDashboard({ user, onSelectPage }) {
                   </div>
                 ))
               )}
+
             </div>
           </div>
+
         </div>
       </div>
     </div>

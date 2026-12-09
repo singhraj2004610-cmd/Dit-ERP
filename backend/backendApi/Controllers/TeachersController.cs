@@ -44,6 +44,13 @@ public class TeachersController : ControllerBase
                 Phone = t.Phone,
                 Email = t.Email,
                 PersonalEmail = t.PersonalEmail,
+                DateOfBirth = t.DateOfBirth,
+                Gender = t.Gender,
+                PermanentAddress = t.PermanentAddress,
+                Qualification = t.Qualification,
+                Specialization = t.Specialization,
+                JoiningDate = t.JoiningDate,
+                ProfilePhotoPath = t.ProfilePhotoPath,
                 IsActive = t.IsActive
             })
             .ToListAsync();
@@ -69,6 +76,13 @@ public class TeachersController : ControllerBase
                 Phone = t.Phone,
                 Email = t.Email,
                 PersonalEmail = t.PersonalEmail,
+                DateOfBirth = t.DateOfBirth,
+                Gender = t.Gender,
+                PermanentAddress = t.PermanentAddress,
+                Qualification = t.Qualification,
+                Specialization = t.Specialization,
+                JoiningDate = t.JoiningDate,
+                ProfilePhotoPath = t.ProfilePhotoPath,
                 IsActive = t.IsActive
             })
             .FirstOrDefaultAsync();
@@ -118,13 +132,13 @@ public class TeachersController : ControllerBase
             });
         }
 
-        bool departmentExists = await _context.Departments
-            .AnyAsync(d => d.DepartmentId == dto.DepartmentId);
+       var department = await _context.Departments
+    .FirstOrDefaultAsync(d => d.DepartmentId == dto.DepartmentId);
 
-        if (!departmentExists)
-        {
-            return BadRequest(new { message = "Invalid Department ID." });
-        }
+if (department == null)
+{
+    return BadRequest(new { message = "Invalid Department ID." });
+}
 
         string initialPassword = Convert.ToBase64String(
             RandomNumberGenerator.GetBytes(24)
@@ -135,9 +149,16 @@ public class TeachersController : ControllerBase
             EmployeeId = dto.EmployeeId,
             FullName = dto.FullName,
             Designation = dto.Designation?.Trim(),
-            DepartmentId = dto.DepartmentId,
+            DepartmentId = department.DepartmentId,
+Department = department,
             Phone = dto.Phone?.Trim(),
             PersonalEmail = dto.PersonalEmail,
+            DateOfBirth = dto.DateOfBirth,
+            Gender = dto.Gender?.Trim(),
+            PermanentAddress = dto.PermanentAddress?.Trim(),
+            Qualification = dto.Qualification?.Trim(),
+            Specialization = dto.Specialization?.Trim(),
+            JoiningDate = dto.JoiningDate,
             Email = collegeEmail,
             IsActive = dto.IsActive
         };
@@ -204,6 +225,13 @@ public class TeachersController : ControllerBase
                 Phone = t.Phone,
                 Email = t.Email,
                 PersonalEmail = t.PersonalEmail,
+                DateOfBirth = t.DateOfBirth,
+                Gender = t.Gender,
+                PermanentAddress = t.PermanentAddress,
+                Qualification = t.Qualification,
+                Specialization = t.Specialization,
+                JoiningDate = t.JoiningDate,
+                ProfilePhotoPath = t.ProfilePhotoPath,
                 IsActive = t.IsActive
             })
             .FirstAsync();
@@ -218,46 +246,46 @@ public class TeachersController : ControllerBase
 
     // PATCH: api/teachers/1/status
     // PATCH: api/teachers/1/status
-[Authorize(Roles = "Admin")]
-[HttpPatch("{id:int}/status")]
-public async Task<IActionResult> UpdateTeacherStatus(
-    int id,
-    [FromBody] TeacherStatusRequestDto dto)
-{
-    var teacher = await _context.Teachers.FindAsync(id);
-
-    if (teacher == null)
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> UpdateTeacherStatus(
+        int id,
+        [FromBody] TeacherStatusRequestDto dto)
     {
-        return NotFound(new
+        var teacher = await _context.Teachers.FindAsync(id);
+
+        if (teacher == null)
         {
-            message = "Teacher not found."
+            return NotFound(new
+            {
+                message = "Teacher not found."
+            });
+        }
+
+        var userAccount = await _context.UserAccounts
+            .FirstOrDefaultAsync(u => u.TeacherId == id);
+
+        teacher.IsActive = dto.IsActive;
+
+        if (userAccount != null)
+        {
+            userAccount.IsActive = dto.IsActive;
+        }
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = userAccount == null
+                ? "Teacher status updated. No login account is linked to this teacher."
+                : dto.IsActive
+                    ? "Teacher activated successfully."
+                    : "Teacher deactivated successfully.",
+            teacherId = teacher.Id,
+            isActive = teacher.IsActive,
+            accountLinked = userAccount != null
         });
     }
-
-    var userAccount = await _context.UserAccounts
-        .FirstOrDefaultAsync(u => u.TeacherId == id);
-
-    teacher.IsActive = dto.IsActive;
-
-    if (userAccount != null)
-    {
-        userAccount.IsActive = dto.IsActive;
-    }
-
-    await _context.SaveChangesAsync();
-
-    return Ok(new
-    {
-        message = userAccount == null
-            ? "Teacher status updated. No login account is linked to this teacher."
-            : dto.IsActive
-                ? "Teacher activated successfully."
-                : "Teacher deactivated successfully.",
-        teacherId = teacher.Id,
-        isActive = teacher.IsActive,
-        accountLinked = userAccount != null
-    });
-}
 
 
     // PUT: api/teachers/1
@@ -324,6 +352,12 @@ public async Task<IActionResult> UpdateTeacherStatus(
         teacher.DepartmentId = dto.DepartmentId;
         teacher.Phone = dto.Phone?.Trim();
         teacher.PersonalEmail = dto.PersonalEmail;
+        teacher.DateOfBirth = dto.DateOfBirth;
+        teacher.Gender = dto.Gender?.Trim();
+        teacher.PermanentAddress = dto.PermanentAddress?.Trim();
+        teacher.Qualification = dto.Qualification?.Trim();
+        teacher.Specialization = dto.Specialization?.Trim();
+        teacher.JoiningDate = dto.JoiningDate;
         teacher.Email = collegeEmail;
         teacher.IsActive = dto.IsActive;
 

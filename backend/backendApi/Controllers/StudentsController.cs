@@ -152,6 +152,48 @@ public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
         return Ok(students.Select(MapStudent));
     }
 
+        // GET: api/Students/my-classes
+    // Returns active students from sections assigned to the logged-in teacher.
+    [Authorize(Roles = "Teacher")]
+    [HttpGet("my-classes")]
+    public async Task<ActionResult<IEnumerable<StudentResponseDto>>> GetMyClassStudents()
+    {
+        var teacherIdClaim = User.FindFirstValue("TeacherId");
+
+        if (!int.TryParse(teacherIdClaim, out var teacherId))
+        {
+            return Unauthorized(new
+            {
+                message = "Teacher identity not found in authentication token."
+            });
+        }
+
+        var sectionIds = await _context.ClassAssignments
+            .Where(a => a.TeacherId == teacherId && a.Section.IsActive)
+            .Select(a => a.SectionId)
+            .Distinct()
+            .ToListAsync();
+
+        if (sectionIds.Count == 0)
+        {
+            return Ok(new List<StudentResponseDto>());
+        }
+
+        var students = await _context.Students
+            .AsNoTracking()
+            .Include(s => s.Section)
+            .Include(s => s.AdmissionBatch)
+                .ThenInclude(b => b!.Program)
+                    .ThenInclude(p => p.Department)
+            .Where(s =>
+                sectionIds.Contains(s.SectionId) &&
+                s.Status == "Active")
+            .OrderBy(s => s.RollNumber)
+            .ToListAsync();
+
+        return Ok(students.Select(MapStudent));
+    }
+
     // POST: api/Students
     [Authorize(Roles = "Admin")]
     [HttpPost]

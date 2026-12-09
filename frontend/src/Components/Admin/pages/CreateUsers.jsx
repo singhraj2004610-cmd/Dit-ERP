@@ -109,6 +109,12 @@ function CreateUsers({
     // Teacher fields
     departmentId: "",
     designation: "",
+    teacherDateOfBirth: "",
+    teacherGender: "",
+    teacherAddress: "",
+    qualification: "",
+    specialization: "",
+    joiningDate: "",
   };
 
   const [form, setForm] = useState(emptyForm);
@@ -355,6 +361,14 @@ function CreateUsers({
         departmentId: Number(department.id),
         phone: row.phone?.trim() || null,
         personalEmail: row.personalEmail.trim(),
+
+        dateOfBirth: row.teacherDateOfBirth || null,
+        gender: row.teacherGender || null,
+        permanentAddress: row.teacherAddress?.trim() || null,
+        qualification: row.qualification?.trim() || null,
+        specialization: row.specialization?.trim() || null,
+        joiningDate: row.joiningDate || null,
+
         isActive: true,
       };
     }
@@ -398,6 +412,7 @@ function CreateUsers({
             data.admissionBatchId ?? Number(fallback.admissionBatchId),
           section: data.sectionCode ?? fallback.sectionCode ?? "",
           sectionId: data.sectionId ?? Number(fallback.sectionId),
+
           status: data.status ?? "Active",
           department: "",
         },
@@ -415,6 +430,14 @@ function CreateUsers({
           phone: data.phone ?? fallback.phone ?? "",
           cemail: data.email ?? `${fallback.id}@dit.edu.in`,
           pemail: fallback.personalEmail,
+          dateOfBirth: data.dateOfBirth ?? fallback.teacherDateOfBirth ?? "",
+          gender: data.gender ?? fallback.teacherGender ?? "",
+          permanentAddress:
+            data.permanentAddress ?? fallback.teacherAddress ?? "",
+          qualification: data.qualification ?? fallback.qualification ?? "",
+          specialization: data.specialization ?? fallback.specialization ?? "",
+          joiningDate: data.joiningDate ?? fallback.joiningDate ?? "",
+          profilePhotoPath: data.profilePhotoPath ?? "",
           isActive: data.isActive ?? true,
         },
       ]);
@@ -1132,6 +1155,88 @@ function CreateUsers({
                   value={form.phone}
                   onChange={(event) =>
                     setForm({ ...form, phone: event.target.value })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Date of Birth
+                <input
+                  type="date"
+                  value={form.teacherDateOfBirth}
+                  onChange={(event) =>
+                    setForm({ ...form, teacherDateOfBirth: event.target.value })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Gender
+                <select
+                  value={form.teacherGender}
+                  onChange={(event) =>
+                    setForm({ ...form, teacherGender: event.target.value })
+                  }
+                  className={inputCls}
+                  disabled={submitting}
+                >
+                  <option value="">Select gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+
+              <label className="text-sm md:col-span-2">
+                Permanent Address
+                <textarea
+                  value={form.teacherAddress}
+                  onChange={(event) =>
+                    setForm({ ...form, teacherAddress: event.target.value })
+                  }
+                  className={inputCls}
+                  rows={2}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Qualification
+                <input
+                  value={form.qualification}
+                  onChange={(event) =>
+                    setForm({ ...form, qualification: event.target.value })
+                  }
+                  placeholder="M.Tech / Ph.D."
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Specialization
+                <input
+                  value={form.specialization}
+                  onChange={(event) =>
+                    setForm({ ...form, specialization: event.target.value })
+                  }
+                  placeholder="Data Science / AI"
+                  className={inputCls}
+                  disabled={submitting}
+                />
+              </label>
+
+              <label className="text-sm">
+                Date of Joining
+                <input
+                  type="date"
+                  value={form.joiningDate}
+                  onChange={(event) =>
+                    setForm({ ...form, joiningDate: event.target.value })
                   }
                   className={inputCls}
                   disabled={submitting}

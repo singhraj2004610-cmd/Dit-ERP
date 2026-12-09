@@ -1,3 +1,4 @@
+
 using System.ComponentModel.DataAnnotations;
 
 namespace backendApi.DTOs;
@@ -16,7 +17,7 @@ public class TeacherCreateRequestDto
     public string? Designation { get; set; }
 
     [Required]
-    [Range(1, int.MaxValue)]
+    [Range(0, int.MaxValue)]
     public int DepartmentId { get; set; }
 
     [MaxLength(20)]
@@ -26,6 +27,22 @@ public class TeacherCreateRequestDto
     [EmailAddress]
     [MaxLength(150)]
     public string PersonalEmail { get; set; } = string.Empty;
+
+    public DateTime? DateOfBirth { get; set; }
+
+    [MaxLength(20)]
+    public string? Gender { get; set; }
+
+    [MaxLength(500)]
+    public string? PermanentAddress { get; set; }
+
+    [MaxLength(150)]
+    public string? Qualification { get; set; }
+
+    [MaxLength(200)]
+    public string? Specialization { get; set; }
+
+    public DateTime? JoiningDate { get; set; }
 
     public bool IsActive { get; set; } = true;
 }
