@@ -47,6 +47,7 @@ public string? FatherName { get; set; }
     [Required, Range(1, int.MaxValue)]
     public int SectionId { get; set; }
 
+
     // Previous qualifying education
     [MaxLength(100)]
     public string? PreviousQualification { get; set; }

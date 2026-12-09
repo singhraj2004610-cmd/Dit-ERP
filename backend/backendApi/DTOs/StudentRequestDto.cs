@@ -44,6 +44,8 @@ public class StudentRequestDto
     [Required, Range(1, int.MaxValue)]
     public int SectionId { get; set; }
 
+    public int? SpecializationId { get; set; }
+
     [MaxLength(100)]
     public string? PreviousQualification { get; set; }
 
@@ -95,11 +97,17 @@ public class StudentResponseDto
 
     public string? AdmissionBatchName { get; set; }
     public string? ProgramName { get; set; }
-public string? DepartmentName { get; set; }
+    public string? DepartmentName { get; set; }
+
+    public int? SpecializationId { get; set; }
+    public string? SpecializationCode { get; set; }
+    public string? SpecializationName { get; set; }
 
     public int SectionId { get; set; }
 
     public string? SectionCode { get; set; }
+
+    public int CurrentSemester { get; set; }
 
     public string? PreviousQualification { get; set; }
 

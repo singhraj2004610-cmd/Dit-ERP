@@ -52,9 +52,16 @@ public class Student
 
     public Section Section { get; set; } = null!;
 
+    [Range(1, 8)]
+    public int CurrentSemester { get; set; } = 1;
+
     public int? AdmissionBatchId { get; set; }
 
     public AdmissionBatch? AdmissionBatch { get; set; }
+
+    public int? SpecializationId { get; set; }
+
+    public Specialization? Specialization { get; set; }
 
     // Previous qualifying education
     [MaxLength(100)]
@@ -81,4 +88,7 @@ public class Student
 
     public ICollection<Mark> Marks { get; set; }
         = new List<Mark>();
+
+    public ICollection<StudentCourseEnrollment> CourseEnrollments { get; set; }
+        = new List<StudentCourseEnrollment>();
 }

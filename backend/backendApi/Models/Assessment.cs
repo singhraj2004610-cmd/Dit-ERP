@@ -15,6 +15,9 @@ public class Assessment
 
     public decimal MaximumMarks { get; set; }
 
+    public int? CourseAssessmentComponentId { get; set; }
+    public CourseAssessmentComponent? CourseAssessmentComponent { get; set; }
+
     public ICollection<Mark> Marks { get; set; }
         = new List<Mark>();
 }

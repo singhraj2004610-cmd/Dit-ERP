@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -18,7 +17,6 @@ public class AssessmentsController : ControllerBase
         _context = context;
     }
 
-    // GET: api/assessments
     [HttpGet]
     public async Task<ActionResult<IEnumerable<AssessmentResponseDto>>> GetAll()
     {
@@ -36,6 +34,10 @@ public class AssessmentsController : ControllerBase
                 TeacherName = a.ClassAssignment.Teacher.FullName,
                 Name = a.Name,
                 MaximumMarks = a.MaximumMarks,
+                CourseAssessmentComponentId = a.CourseAssessmentComponentId,
+                CourseAssessmentComponentName = a.CourseAssessmentComponent == null
+                    ? null
+                    : a.CourseAssessmentComponent.Name,
                 TotalStudents = a.ClassAssignment.Section.Students.Count,
                 MarksEntered = a.Marks.Count
             })
@@ -44,7 +46,6 @@ public class AssessmentsController : ControllerBase
         return Ok(assessments);
     }
 
-    // GET: api/assessments/1
     [HttpGet("{id:int}")]
     public async Task<ActionResult<AssessmentResponseDto>> GetById(int id)
     {
@@ -62,6 +63,10 @@ public class AssessmentsController : ControllerBase
                 TeacherName = a.ClassAssignment.Teacher.FullName,
                 Name = a.Name,
                 MaximumMarks = a.MaximumMarks,
+                CourseAssessmentComponentId = a.CourseAssessmentComponentId,
+                CourseAssessmentComponentName = a.CourseAssessmentComponent == null
+                    ? null
+                    : a.CourseAssessmentComponent.Name,
                 TotalStudents = a.ClassAssignment.Section.Students.Count,
                 MarksEntered = a.Marks.Count
             })
@@ -73,7 +78,6 @@ public class AssessmentsController : ControllerBase
         return Ok(assessment);
     }
 
-    // GET: api/assessments/assignment/1
     [HttpGet("assignment/{assignmentId:int}")]
     public async Task<ActionResult<IEnumerable<AssessmentResponseDto>>>
         GetByAssignment(int assignmentId)
@@ -99,6 +103,10 @@ public class AssessmentsController : ControllerBase
                 TeacherName = a.ClassAssignment.Teacher.FullName,
                 Name = a.Name,
                 MaximumMarks = a.MaximumMarks,
+                CourseAssessmentComponentId = a.CourseAssessmentComponentId,
+                CourseAssessmentComponentName = a.CourseAssessmentComponent == null
+                    ? null
+                    : a.CourseAssessmentComponent.Name,
                 TotalStudents = a.ClassAssignment.Section.Students.Count,
                 MarksEntered = a.Marks.Count
             })
@@ -107,7 +115,6 @@ public class AssessmentsController : ControllerBase
         return Ok(assessments);
     }
 
-    // POST: api/assessments
     [HttpPost]
     public async Task<ActionResult<AssessmentResponseDto>> Create(
         AssessmentRequestDto request)
@@ -142,11 +149,20 @@ public class AssessmentsController : ControllerBase
                 message = "An assessment with this name already exists for this class assignment."
             });
 
+        var componentResult = await ValidateComponentAsync(
+            assignment,
+            request.CourseAssessmentComponentId,
+            request.MaximumMarks);
+
+        if (componentResult.Error != null)
+            return BadRequest(new { message = componentResult.Error });
+
         var assessment = new Assessment
         {
             ClassAssignmentId = request.ClassAssignmentId,
             Name = name,
-            MaximumMarks = request.MaximumMarks
+            MaximumMarks = request.MaximumMarks,
+            CourseAssessmentComponentId = request.CourseAssessmentComponentId
         };
 
         _context.Assessments.Add(assessment);
@@ -163,6 +179,8 @@ public class AssessmentsController : ControllerBase
             TeacherName = assignment.Teacher.FullName,
             Name = assessment.Name,
             MaximumMarks = assessment.MaximumMarks,
+            CourseAssessmentComponentId = assessment.CourseAssessmentComponentId,
+            CourseAssessmentComponentName = componentResult.ComponentName,
             TotalStudents = await _context.Students.CountAsync(
                 s => s.SectionId == assignment.SectionId),
             MarksEntered = 0
@@ -174,7 +192,6 @@ public class AssessmentsController : ControllerBase
             response);
     }
 
-    // PUT: api/assessments/1
     [HttpPut("{id:int}")]
     public async Task<ActionResult<AssessmentResponseDto>> Update(
         int id,
@@ -220,44 +237,60 @@ public class AssessmentsController : ControllerBase
                 message = $"Maximum marks cannot be lower than the highest marks already awarded ({highestObtainedMarks})."
             });
 
-        assessment.Name = name;
-        assessment.MaximumMarks = request.MaximumMarks;
-
-        await _context.SaveChangesAsync();
+        if (assessment.Marks.Any() &&
+            assessment.CourseAssessmentComponentId != request.CourseAssessmentComponentId)
+        {
+            return BadRequest(new
+            {
+                message = "The scheme component cannot be changed after marks have been entered."
+            });
+        }
 
         var assignment = await _context.ClassAssignments
-            .Where(a => a.Id == assessment.ClassAssignmentId)
-            .Select(a => new
-            {
-                a.Id,
-                a.Course.Code,
-                a.Course.Name,
-                a.SectionId,
-                SectionCode = a.Section.Code,
-                TeacherName = a.Teacher.FullName,
-                TotalStudents = a.Section.Students.Count
-            })
-            .FirstAsync();
+            .Include(a => a.Course)
+            .Include(a => a.Section)
+            .Include(a => a.Teacher)
+            .FirstOrDefaultAsync(a => a.Id == assessment.ClassAssignmentId);
+
+        if (assignment == null)
+            return NotFound(new { message = "Class assignment not found." });
+
+        var componentResult = await ValidateComponentAsync(
+            assignment,
+            request.CourseAssessmentComponentId,
+            request.MaximumMarks,
+            assessment.Id);
+
+        if (componentResult.Error != null)
+            return BadRequest(new { message = componentResult.Error });
+
+        assessment.Name = name;
+        assessment.MaximumMarks = request.MaximumMarks;
+        assessment.CourseAssessmentComponentId = request.CourseAssessmentComponentId;
+
+        await _context.SaveChangesAsync();
 
         var response = new AssessmentResponseDto
         {
             Id = assessment.Id,
             ClassAssignmentId = assignment.Id,
-            CourseCode = assignment.Code,
-            CourseName = assignment.Name,
+            CourseCode = assignment.Course.Code,
+            CourseName = assignment.Course.Name,
             SectionId = assignment.SectionId,
-            SectionCode = assignment.SectionCode,
-            TeacherName = assignment.TeacherName,
+            SectionCode = assignment.Section.Code,
+            TeacherName = assignment.Teacher.FullName,
             Name = assessment.Name,
             MaximumMarks = assessment.MaximumMarks,
-            TotalStudents = assignment.TotalStudents,
+            CourseAssessmentComponentId = assessment.CourseAssessmentComponentId,
+            CourseAssessmentComponentName = componentResult.ComponentName,
+            TotalStudents = await _context.Students.CountAsync(
+                s => s.SectionId == assignment.SectionId),
             MarksEntered = assessment.Marks.Count
         };
 
         return Ok(response);
     }
 
-    // DELETE: api/assessments/1
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -278,5 +311,62 @@ public class AssessmentsController : ControllerBase
         await _context.SaveChangesAsync();
 
         return Ok(new { message = "Assessment deleted successfully." });
+    }
+
+    private async Task<(string? Error, string? ComponentName)> ValidateComponentAsync(
+        ClassAssignment assignment,
+        int? componentId,
+        decimal requestedMaximumMarks,
+        int? excludedAssessmentId = null)
+    {
+        if (assignment.AcademicTermId == null)
+        {
+            if (componentId.HasValue)
+                return ("This class assignment has no academic term, so it cannot use a course assessment scheme.", null);
+
+            return (null, null);
+        }
+
+        var scheme = await _context.CourseAssessmentSchemes
+            .Include(s => s.Components)
+            .FirstOrDefaultAsync(s =>
+                s.CourseId == assignment.CourseId &&
+                s.AcademicTermId == assignment.AcademicTermId.Value &&
+                s.IsActive);
+
+        if (scheme == null)
+        {
+            if (componentId.HasValue)
+                return ("No active assessment scheme exists for this course and academic term.", null);
+
+            return (null, null);
+        }
+
+        if (!componentId.HasValue)
+            return ("Select an assessment component from the configured course scheme.", null);
+
+        if (scheme.IsResultsPublished)
+            return ("Assessments cannot be changed because results have already been published.", null);
+
+        var component = scheme.Components
+            .FirstOrDefault(c => c.Id == componentId.Value);
+
+        if (component == null)
+            return ("The selected component does not belong to this course assessment scheme.", null);
+
+        var existingMaximum = await _context.Assessments
+            .Where(a =>
+                a.CourseAssessmentComponentId == component.Id &&
+                a.Id != excludedAssessmentId)
+            .SumAsync(a => (decimal?)a.MaximumMarks) ?? 0m;
+
+        if (existingMaximum + requestedMaximumMarks > component.ConductedMarks)
+        {
+            return (
+                $"The combined maximum marks for '{component.Name}' cannot exceed {component.ConductedMarks}. Remaining marks: {component.ConductedMarks - existingMaximum}.",
+                null);
+        }
+
+        return (null, component.Name);
     }
 }

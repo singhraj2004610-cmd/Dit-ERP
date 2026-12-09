@@ -23,6 +23,9 @@ public AcademicTerm? AcademicTerm { get; set; }
     public ICollection<Assessment> Assessments { get; set; }
         = new List<Assessment>();
 
+    public ICollection<StudentCourseEnrollment> StudentEnrollments { get; set; }
+        = new List<StudentCourseEnrollment>();
+
     public ICollection<Timetable> Timetables { get; set; }
 = new List<Timetable>();
 }

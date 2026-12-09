@@ -56,6 +56,14 @@ public class CurriculumCoursesController : ControllerBase
             return NotFound(new { message = "Curriculum not found." });
         }
 
+        string? specializationError = await ValidateSpecializationAsync(
+            curriculumId, dto.SemesterNumber, dto.SpecializationId);
+
+        if (specializationError != null)
+        {
+            return BadRequest(new { message = specializationError });
+        }
+
         var course = await _context.Courses
             .FirstOrDefaultAsync(c => c.Id == dto.CourseId);
 
@@ -90,6 +98,8 @@ public class CurriculumCoursesController : ControllerBase
             CurriculumId = curriculumId,
             CourseId = dto.CourseId,
             SemesterNumber = dto.SemesterNumber,
+            BucketName = dto.BucketName?.Trim(),
+            SpecializationId = dto.SpecializationId,
             IsMandatory = dto.IsMandatory
         };
 
@@ -152,8 +162,20 @@ public class CurriculumCoursesController : ControllerBase
             });
         }
 
+        string? specializationError = await ValidateSpecializationAsync(
+            curriculumCourse.CurriculumId,
+            dto.SemesterNumber,
+            dto.SpecializationId);
+
+        if (specializationError != null)
+        {
+            return BadRequest(new { message = specializationError });
+        }
+
         curriculumCourse.CourseId = dto.CourseId;
         curriculumCourse.SemesterNumber = dto.SemesterNumber;
+        curriculumCourse.BucketName = dto.BucketName?.Trim();
+        curriculumCourse.SpecializationId = dto.SpecializationId;
         curriculumCourse.IsMandatory = dto.IsMandatory;
 
         await _context.SaveChangesAsync();
@@ -188,6 +210,36 @@ public class CurriculumCoursesController : ControllerBase
         });
     }
 
+    private async Task<string?> ValidateSpecializationAsync(
+        int curriculumId,
+        int semesterNumber,
+        int? specializationId)
+    {
+        if (semesterNumber < 5 && specializationId.HasValue)
+        {
+            return "Specialization can only be assigned from Semester 5 onward.";
+        }
+
+        if (!specializationId.HasValue)
+        {
+            return null;
+        }
+
+        int programId = await _context.Curricula
+            .Where(c => c.Id == curriculumId)
+            .Select(c => c.ProgramId)
+            .FirstAsync();
+
+        bool valid = await _context.Specializations.AnyAsync(s =>
+            s.Id == specializationId.Value &&
+            s.ProgramId == programId &&
+            s.IsActive);
+
+        return valid
+            ? null
+            : "The selected specialization is inactive or does not belong to this program.";
+    }
+
     private IQueryable<CurriculumCourseResponseDto> GetResponseQuery()
     {
         return _context.CurriculumCourses
@@ -201,6 +253,11 @@ public class CurriculumCoursesController : ControllerBase
                 CourseName = cc.Course.Name,
                 Credits = cc.Course.Credits,
                 SemesterNumber = cc.SemesterNumber,
+                BucketName = cc.BucketName,
+                SpecializationId = cc.SpecializationId,
+                SpecializationName = cc.Specialization != null
+                    ? cc.Specialization.Name
+                    : null,
                 IsMandatory = cc.IsMandatory
             });
     }

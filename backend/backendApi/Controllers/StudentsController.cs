@@ -47,8 +47,12 @@ public class StudentsController : ControllerBase
             AdmissionBatchName = s.AdmissionBatch?.Name,
             ProgramName = s.AdmissionBatch?.Program?.Name,
 DepartmentName = s.AdmissionBatch?.Program?.Department?.DepartmentName,
+            SpecializationId = s.SpecializationId,
+            SpecializationCode = s.Specialization?.Code,
+            SpecializationName = s.Specialization?.Name,
             SectionId = s.SectionId,
             SectionCode = s.Section?.Code,
+            CurrentSemester = s.CurrentSemester,
             PreviousQualification = s.PreviousQualification,
             PreviousInstitution = s.PreviousInstitution,
             PreviousBoardUniversity = s.PreviousBoardUniversity,
@@ -76,6 +80,7 @@ public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
     var student = await _context.Students
         .AsNoTracking()
         .Include(s => s.Section)
+            .Include(s => s.Specialization)
        .Include(s => s.AdmissionBatch)
     .ThenInclude(b => b!.Program)
         .ThenInclude(p => p.Department)
@@ -99,6 +104,7 @@ public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
         var students = await _context.Students
             .AsNoTracking()
             .Include(s => s.Section)
+            .Include(s => s.Specialization)
             .Include(s => s.AdmissionBatch)
             .ToListAsync();
 
@@ -112,6 +118,7 @@ public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
         var student = await _context.Students
             .AsNoTracking()
             .Include(s => s.Section)
+            .Include(s => s.Specialization)
             .Include(s => s.AdmissionBatch)
             .FirstOrDefaultAsync(s => s.Id == id);
 
@@ -145,6 +152,7 @@ public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
         var students = await _context.Students
             .AsNoTracking()
             .Include(s => s.Section)
+            .Include(s => s.Specialization)
             .Include(s => s.AdmissionBatch)
             .Where(s => s.SectionId == sectionId)
             .ToListAsync();
@@ -182,6 +190,7 @@ public async Task<ActionResult<StudentResponseDto>> GetMyProfile()
         var students = await _context.Students
             .AsNoTracking()
             .Include(s => s.Section)
+            .Include(s => s.Specialization)
             .Include(s => s.AdmissionBatch)
                 .ThenInclude(b => b!.Program)
                     .ThenInclude(p => p.Department)
@@ -591,6 +600,115 @@ student.DateOfBirth = dto.DateOfBirth;
         return Ok(new
         {
             message = "Student updated successfully."
+        });
+    }
+
+    // PATCH: api/Students/5/semester
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/semester")]
+    public async Task<IActionResult> UpdateStudentSemester(
+        int id,
+        StudentSemesterUpdateDto dto)
+    {
+        var student = await _context.Students
+            .FirstOrDefaultAsync(s => s.Id == id);
+
+        if (student == null)
+        {
+            return NotFound(new
+            {
+                message = "Student not found."
+            });
+        }
+
+        if (student.Status != "Active")
+        {
+            return Conflict(new
+            {
+                message = "Cannot update the semester of an inactive student."
+            });
+        }
+
+        student.CurrentSemester = dto.CurrentSemester;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = "Student semester updated successfully.",
+            studentId = student.Id,
+            currentSemester = student.CurrentSemester
+        });
+    }
+
+    // PATCH: api/Students/5/specialization
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:int}/specialization")]
+    public async Task<IActionResult> UpdateStudentSpecialization(
+        int id,
+        StudentSpecializationUpdateDto dto)
+    {
+        var student = await _context.Students
+            .Include(s => s.AdmissionBatch)
+            .FirstOrDefaultAsync(s => s.Id == id);
+
+        if (student == null)
+        {
+            return NotFound(new
+            {
+                message = "Student not found."
+            });
+        }
+
+        if (student.Status != "Active")
+        {
+            return Conflict(new
+            {
+                message = "Cannot assign a specialization to an inactive student."
+            });
+        }
+
+        if (student.CurrentSemester < 5)
+        {
+            return BadRequest(new
+            {
+                message = "Specialization can only be assigned from Semester 5 onward."
+            });
+        }
+
+        if (student.AdmissionBatch == null)
+        {
+            return BadRequest(new
+            {
+                message = "The student does not have a valid admission batch."
+            });
+        }
+
+        var specialization = await _context.Specializations
+            .FirstOrDefaultAsync(s =>
+                s.Id == dto.SpecializationId &&
+                s.IsActive &&
+                s.ProgramId == student.AdmissionBatch.ProgramId);
+
+        if (specialization == null)
+        {
+            return BadRequest(new
+            {
+                message = "The selected specialization is invalid, inactive, or does not belong to the student's program."
+            });
+        }
+
+        student.SpecializationId = specialization.Id;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = "Student specialization assigned successfully.",
+            studentId = student.Id,
+            specializationId = specialization.Id,
+            specializationCode = specialization.Code,
+            specializationName = specialization.Name
         });
     }
 

@@ -1,4 +1,5 @@
-
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -46,6 +47,75 @@ public class AttendanceRecordsController : ControllerBase
 
         return Ok(records);
     }
+
+    // GET: api/AttendanceRecords/my
+// Returns attendance for the currently logged-in student.
+[Authorize(Roles = "Student")]
+[HttpGet("my")]
+public async Task<IActionResult> GetMyAttendance()
+{
+    var studentIdClaim = User.FindFirstValue("StudentId");
+
+    if (!int.TryParse(studentIdClaim, out var studentId))
+        return Unauthorized(new
+        {
+            message = "Student ID is missing from the login token."
+        });
+
+    var student = await _context.Students
+        .AsNoTracking()
+        .FirstOrDefaultAsync(s => s.Id == studentId);
+
+    if (student == null)
+        return NotFound(new { message = "Student not found." });
+
+    var today = DateOnly.FromDateTime(DateTime.Today);
+
+    var attendance = await _context.ClassAssignments
+        .AsNoTracking()
+        .Where(a =>
+            a.SectionId == student.SectionId &&
+            a.AcademicTerm != null &&
+            a.AcademicTerm.IsActive)
+        .OrderBy(a => a.AcademicTerm!.StartDate)
+        .ThenBy(a => a.Course.Name)
+        .Select(a => new
+        {
+            classAssignmentId = a.Id,
+            courseId = a.CourseId,
+            courseName = a.Course.Name,
+            courseCode = a.Course.Code,
+            semester = a.AcademicTerm!.Name,
+            academicTermId = a.AcademicTermId,
+
+            totalClasses = a.AttendanceSessions
+                .SelectMany(s => s.AttendanceRecords)
+                .Count(r => r.StudentId == studentId),
+
+            presentClasses = a.AttendanceSessions
+                .SelectMany(s => s.AttendanceRecords)
+                .Count(r => r.StudentId == studentId && r.IsPresent),
+
+            absentClasses = a.AttendanceSessions
+                .SelectMany(s => s.AttendanceRecords)
+                .Count(r => r.StudentId == studentId && !r.IsPresent),
+
+            todayStatus = a.AttendanceSessions
+                .Where(s => s.AttendanceDate == today)
+                .SelectMany(s => s.AttendanceRecords)
+                .Where(r => r.StudentId == studentId)
+                .OrderByDescending(r => r.AttendanceSession.CreatedAt)
+                .Select(r => (bool?)r.IsPresent)
+                .FirstOrDefault()
+        })
+        .ToListAsync();
+
+    return Ok(new
+    {
+        studentId,
+        attendance
+    });
+}
 
     // GET: api/attendancerecords/session/1/students
     // Returns eligible students and their attendance status, if already recorded.

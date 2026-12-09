@@ -23,6 +23,8 @@ public class CollegeERPDbContext : DbContext
 
     public DbSet<AdmissionBatch> AdmissionBatches => Set<AdmissionBatch>();
 
+    public DbSet<Specialization> Specializations => Set<Specialization>();
+
     public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
 
     public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
@@ -35,6 +37,16 @@ public class CollegeERPDbContext : DbContext
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<Mark> Marks => Set<Mark>();
+
+    public DbSet<CourseAssessmentScheme> CourseAssessmentSchemes
+        => Set<CourseAssessmentScheme>();
+
+    public DbSet<CourseAssessmentComponent> CourseAssessmentComponents
+        => Set<CourseAssessmentComponent>();
+
+    public DbSet<GradeCutoff> GradeCutoffs => Set<GradeCutoff>();
+    public DbSet<StudentCourseEnrollment> StudentCourseEnrollments
+        => Set<StudentCourseEnrollment>();
     public DbSet<Timetable> Timetables => Set<Timetable>();
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>();
@@ -180,6 +192,11 @@ public class CollegeERPDbContext : DbContext
             .Property(m => m.ObtainedMarks)
             .HasPrecision(8, 2);
 
+        // Student current semester defaults to Semester 1
+        modelBuilder.Entity<Student>()
+            .Property(s => s.CurrentSemester)
+            .HasDefaultValue(1);
+
         // Student relationship
         modelBuilder.Entity<Student>()
             .HasOne(s => s.Section)
@@ -253,11 +270,84 @@ public class CollegeERPDbContext : DbContext
             .HasForeignKey(a => a.StudentId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Course assessment scheme relationships
+        modelBuilder.Entity<CourseAssessmentScheme>()
+            .HasOne(s => s.Course)
+            .WithMany()
+            .HasForeignKey(s => s.CourseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<CourseAssessmentScheme>()
+            .HasOne(s => s.AcademicTerm)
+            .WithMany()
+            .HasForeignKey(s => s.AcademicTermId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<CourseAssessmentScheme>()
+            .HasIndex(s => new { s.CourseId, s.AcademicTermId })
+            .IsUnique();
+
+        modelBuilder.Entity<CourseAssessmentComponent>()
+            .HasOne(c => c.CourseAssessmentScheme)
+            .WithMany(s => s.Components)
+            .HasForeignKey(c => c.CourseAssessmentSchemeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<CourseAssessmentComponent>()
+            .Property(c => c.ConductedMarks)
+            .HasPrecision(8, 2);
+
+        modelBuilder.Entity<CourseAssessmentComponent>()
+            .Property(c => c.Weightage)
+            .HasPrecision(5, 2);
+
+        modelBuilder.Entity<GradeCutoff>()
+            .HasOne(g => g.CourseAssessmentScheme)
+            .WithMany(s => s.GradeCutoffs)
+            .HasForeignKey(g => g.CourseAssessmentSchemeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<GradeCutoff>()
+            .Property(g => g.MinimumPercentage)
+            .HasPrecision(5, 2);
+
+        modelBuilder.Entity<GradeCutoff>()
+            .Property(g => g.MaximumPercentage)
+            .HasPrecision(5, 2);
+
+        modelBuilder.Entity<GradeCutoff>()
+            .Property(g => g.GradePoint)
+            .HasPrecision(4, 2);
+
         // Assessment relationship
         modelBuilder.Entity<Assessment>()
             .HasOne(a => a.ClassAssignment)
             .WithMany(c => c.Assessments)
             .HasForeignKey(a => a.ClassAssignmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Student course enrollment relationships
+        modelBuilder.Entity<StudentCourseEnrollment>()
+            .HasOne(e => e.Student)
+            .WithMany(s => s.CourseEnrollments)
+            .HasForeignKey(e => e.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<StudentCourseEnrollment>()
+            .HasOne(e => e.ClassAssignment)
+            .WithMany(a => a.StudentEnrollments)
+            .HasForeignKey(e => e.ClassAssignmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<StudentCourseEnrollment>()
+            .HasIndex(e => new { e.StudentId, e.ClassAssignmentId })
+            .IsUnique();
+
+        // Assessment -> optional course assessment component
+        modelBuilder.Entity<Assessment>()
+            .HasOne(a => a.CourseAssessmentComponent)
+            .WithMany(c => c.Assessments)
+            .HasForeignKey(a => a.CourseAssessmentComponentId)
             .OnDelete(DeleteBehavior.Restrict);
 
         // Mark relationships
@@ -419,6 +509,29 @@ public class CollegeERPDbContext : DbContext
              .HasForeignKey(p => p.DepartmentId)
              .OnDelete(DeleteBehavior.Restrict);
 
+        // Specialization -> Program
+        modelBuilder.Entity<Specialization>()
+            .HasOne(s => s.Program)
+            .WithMany()
+            .HasForeignKey(s => s.ProgramId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Student -> Specialization (optional)
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.Specialization)
+            .WithMany(s => s.Students)
+            .HasForeignKey(s => s.SpecializationId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // CurriculumCourse -> Specialization (optional)
+        modelBuilder.Entity<CurriculumCourse>()
+            .HasOne(cc => cc.Specialization)
+            .WithMany(s => s.CurriculumCourses)
+            .HasForeignKey(cc => cc.SpecializationId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // AdmissionBatch -> Program
         modelBuilder.Entity<AdmissionBatch>()
             .HasOne(b => b.Program)
@@ -482,6 +595,10 @@ public class CollegeERPDbContext : DbContext
 
         modelBuilder.Entity<AcademicProgram>()
             .HasIndex(p => p.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<Specialization>()
+            .HasIndex(s => new { s.ProgramId, s.Code })
             .IsUnique();
 
         modelBuilder.Entity<AdmissionBatch>()

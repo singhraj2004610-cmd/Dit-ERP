@@ -34,6 +34,7 @@ function ManageStudents({
   setStudents,
   sections = [],
   programs = [],
+  specializations = [],
   admissionBatches = [],
   admissionBatchLoading = false,
   admissionBatchError = "",
@@ -50,6 +51,8 @@ function ManageStudents({
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState(null);
+  const [semesterUpdatingId, setSemesterUpdatingId] = useState(null);
+  const [specializationUpdatingId, setSpecializationUpdatingId] = useState(null);
 
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
@@ -297,6 +300,126 @@ dateOfBirth: formData.dateOfBirth,
       setActionError(err.message || "Unable to update student.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSemesterChange = async (student, currentSemester) => {
+    const semester = Number(currentSemester);
+
+    if (!Number.isInteger(semester) || semester < 1 || semester > 8) {
+      setActionError("Current semester must be between 1 and 8.");
+      return;
+    }
+
+    setActionError("");
+    setActionSuccess("");
+
+    try {
+      setSemesterUpdatingId(student.id);
+
+      const response = await fetch(`${API}/${student.id}/semester`, {
+        method: "PATCH",
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ currentSemester: semester }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getErrorMessage(response, "Unable to update current semester."),
+        );
+      }
+
+      const updatedStudent = {
+        ...student,
+        currentSemester: semester,
+      };
+
+      setStudents((prev) =>
+        prev.map((s) =>
+          Number(s.id) === Number(student.id) ? updatedStudent : s,
+        ),
+      );
+
+      setSelectedStudent((prev) =>
+        Number(prev?.id) === Number(student.id) ? updatedStudent : prev,
+      );
+
+      setActionSuccess(`Current semester updated to Semester ${semester}.`);
+    } catch (err) {
+      console.error("Student semester update error:", err);
+      setActionError(err.message || "Unable to update current semester.");
+    } finally {
+      setSemesterUpdatingId(null);
+    }
+  };
+
+  const handleSpecializationChange = async (student, specializationId) => {
+    const selectedId = Number(specializationId);
+
+    if (!selectedId) {
+      setActionError("Please select a specialization.");
+      return;
+    }
+
+    const batch = admissionBatches.find(
+      (item) => Number(item.id) === Number(student.admissionBatchId),
+    );
+
+    const specialization = specializations.find(
+      (item) => Number(item.id) === selectedId && item.isActive,
+    );
+
+    if (!batch || !specialization ||
+        Number(specialization.programId) !== Number(batch.programId)) {
+      setActionError("Select an active specialization belonging to the student's program.");
+      return;
+    }
+
+    setActionError("");
+    setActionSuccess("");
+
+    try {
+      setSpecializationUpdatingId(student.id);
+
+      const response = await fetch(`${API}/${student.id}/specialization`, {
+        method: "PATCH",
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ specializationId: selectedId }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getErrorMessage(response, "Unable to assign specialization."),
+        );
+      }
+
+      const data = await response.json();
+
+      const updatedStudent = {
+        ...student,
+        specializationId: data.specializationId ?? selectedId,
+        specializationCode: data.specializationCode ?? specialization.code,
+        specializationName: data.specializationName ?? specialization.name,
+      };
+
+      setStudents((prev) =>
+        prev.map((s) =>
+          Number(s.id) === Number(student.id) ? updatedStudent : s,
+        ),
+      );
+
+      setSelectedStudent((prev) =>
+        Number(prev?.id) === Number(student.id) ? updatedStudent : prev,
+      );
+
+      setActionSuccess(
+        `Specialization "${updatedStudent.specializationName}" assigned successfully.`,
+      );
+    } catch (err) {
+      console.error("Student specialization assignment error:", err);
+      setActionError(err.message || "Unable to assign specialization.");
+    } finally {
+      setSpecializationUpdatingId(null);
     }
   };
 
@@ -641,6 +764,97 @@ dateOfBirth: formData.dateOfBirth,
                 {selectedStudent.status || "Active"}
               </span>
             </p>
+          </div>
+
+          <div className="mt-6 border-t pt-5">
+            <h4 className="font-semibold text-blue-950 mb-3">
+              Academic Progression
+            </h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label>
+                <span className={labelClass}>Current Semester</span>
+                <select
+                  value={selectedStudent.currentSemester || 1}
+                  onChange={(e) =>
+                    handleSemesterChange(selectedStudent, e.target.value)
+                  }
+                  disabled={
+                    selectedStudent.status !== "Active" ||
+                    semesterUpdatingId === selectedStudent.id
+                  }
+                  className={fieldClass}
+                >
+                  {Array.from({ length: 8 }, (_, index) => index + 1).map(
+                    (semester) => (
+                      <option key={semester} value={semester}>
+                        Semester {semester}
+                      </option>
+                    ),
+                  )}
+                </select>
+                {semesterUpdatingId === selectedStudent.id && (
+                  <span className="text-xs text-gray-500">
+                    Updating semester...
+                  </span>
+                )}
+              </label>
+
+              {(selectedStudent.currentSemester || 1) >= 5 && (
+                <label>
+                  <span className={labelClass}>Specialization</span>
+                  <select
+                    value={selectedStudent.specializationId || ""}
+                    onChange={(e) =>
+                      handleSpecializationChange(selectedStudent, e.target.value)
+                    }
+                    disabled={
+                      selectedStudent.status !== "Active" ||
+                      specializationUpdatingId === selectedStudent.id
+                    }
+                    className={fieldClass}
+                  >
+                    <option value="">Select Specialization</option>
+                    {specializations
+                      .filter((specialization) => {
+                        const batch = admissionBatches.find(
+                          (item) =>
+                            Number(item.id) ===
+                            Number(selectedStudent.admissionBatchId),
+                        );
+
+                        return (
+                          specialization.isActive &&
+                          batch &&
+                          Number(specialization.programId) ===
+                            Number(batch.programId)
+                        );
+                      })
+                      .map((specialization) => (
+                        <option key={specialization.id} value={specialization.id}>
+                          {specialization.code} - {specialization.name}
+                        </option>
+                      ))}
+                  </select>
+                  {specializationUpdatingId === selectedStudent.id && (
+                    <span className="text-xs text-gray-500">
+                      Assigning specialization...
+                    </span>
+                  )}
+                  {selectedStudent.specializationName && (
+                    <span className="block text-xs text-gray-500 mt-1">
+                      Assigned: {selectedStudent.specializationName}
+                    </span>
+                  )}
+                </label>
+              )}
+            </div>
+
+            {(selectedStudent.currentSemester || 1) < 5 && (
+              <p className="text-xs text-gray-500 mt-2">
+                Specialization assignment becomes available from Semester 5.
+              </p>
+            )}
           </div>
         </div>
       )}

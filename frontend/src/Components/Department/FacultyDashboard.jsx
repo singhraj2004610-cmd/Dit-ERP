@@ -26,6 +26,7 @@ function FacultyDashboard({ user, onSelectPage }) {
 
   const [assignments, setAssignments] = useState([]);
   const [students, setStudents] = useState([]);
+  const [teacherProfile, setTeacherProfile] = useState(null);
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState("");
 
@@ -148,14 +149,57 @@ function FacultyDashboard({ user, onSelectPage }) {
     };
   }, [token]);
 
+    // Fetch logged-in teacher's profile
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchTeacherProfile = async () => {
+      try {
+        if (!token || !user?.teacherId) return;
+
+        const response = await fetch(
+          `${API_URL}/Teachers/${user.teacherId}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load teacher profile.");
+        }
+
+        const profile = await response.json();
+
+        if (!cancelled) {
+          setTeacherProfile(profile);
+        }
+      } catch (error) {
+        console.error("Teacher profile error:", error);
+      }
+    };
+
+    fetchTeacherProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user?.teacherId]);
+
   const teacherName =
     assignments[0]?.teacherName || user?.name || "Faculty";
 
-  const employeeId =
-    assignments[0]?.employeeId || user?.displayId || "—";
+ const employeeId =
+  teacherProfile?.employeeId ||
+  assignments[0]?.employeeId ||
+  user?.id ||
+  "—";
 
-  const departmentName =
-    assignments[0]?.departmentName || "Not available";
+const departmentName =
+  teacherProfile?.departmentName ||
+  assignments[0]?.departmentName ||
+  "Not available";
 
   return (
     <div>
@@ -235,10 +279,21 @@ function FacultyDashboard({ user, onSelectPage }) {
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-around gap-3 text-xs border-t pt-2">
-              <p>Assigned Classes: {assignments.length}</p>
-              <p>Assigned Students: {students.length}</p>
-            </div>
+           <div className="flex flex-wrap justify-around gap-3 text-sm border-t pt-3">
+  <div className="text-center">
+    <p className="text-gray-500 text-xs">Designation</p>
+    <p className="font-semibold text-blue-900">
+      {teacherProfile?.designation || "Not specified"}
+    </p>
+  </div>
+
+  <div className="text-center">
+    <p className="text-gray-500 text-xs">Qualification</p>
+    <p className="font-semibold text-blue-900">
+      {teacherProfile?.qualification || "Not specified"}
+    </p>
+  </div>
+</div>
 
           </div>
         </div>

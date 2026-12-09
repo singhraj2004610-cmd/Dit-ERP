@@ -9,6 +9,7 @@ import AdminNotices from "./pages/AdminNotices";
 import ManageDepartments from "./pages/ManageDepartments";
 import ManageSections from "./pages/ManageSections";
 import ManagePrograms from "./pages/ManagePrograms";
+import ManageSpecializations from "./pages/ManageSpecializations";
 import ManageCurricula from "./pages/ManageCurricula";
 import ManageCourses from "./pages/ManageCourses";
 import ManageCurriculumCourses from "./pages/ManageCurriculumCourses";
@@ -27,6 +28,7 @@ const pageLabels = {
   manageSections: "Section Management",
   adminNotices: "Notices",
   managePrograms: "Program Management",
+  manageSpecializations: "Specialization Management",
   manageCurricula: "Curriculum Management",
   manageCourses: "Course Management",
   manageCurriculumCourses: "Curriculum Course Assignment",
@@ -65,6 +67,7 @@ const menus = [
       { label: "Manage Departments", page: "manageDepartments" },
       { label: "Manage Sections", page: "manageSections" },
       { label: "Manage Programs", page: "managePrograms" },
+      { label: "Manage Specializations", page: "manageSpecializations" },
       { label: "Manage Curricula", page: "manageCurricula" },
       { label: "Manage Admission Batches", page: "manageAdmissionBatches" },
       { label: "Manage Academic Years", page: "manageAcademicYears" },
@@ -111,6 +114,12 @@ function AdminDashboard({ user, onLogout }) {
   const [programs, setPrograms] = useState([]);
   const [programLoading, setProgramLoading] = useState(true);
   const [programError, setProgramError] = useState("");
+
+  // Specializations
+  const [specializations, setSpecializations] = useState([]);
+  const [specializationLoading, setSpecializationLoading] = useState(true);
+  const [specializationError, setSpecializationError] = useState("");
+
   // Curricula
   const [curricula, setCurricula] = useState([]);
   const [curriculumLoading, setCurriculumLoading] = useState(true);
@@ -195,6 +204,10 @@ function AdminDashboard({ user, onLogout }) {
     admissionDate: s.admissionDate ?? "",
     admissionBatchId: s.admissionBatchId ?? "",
     admissionBatchName: s.admissionBatchName ?? "",
+    currentSemester: s.currentSemester ?? 1,
+specializationId: s.specializationId ?? null,
+specializationCode: s.specializationCode ?? "",
+specializationName: s.specializationName ?? "",
     section: s.sectionCode ?? "",
     sectionId: s.sectionId,
     previousQualification: s.previousQualification ?? "",
@@ -395,6 +408,46 @@ function AdminDashboard({ user, onLogout }) {
         })),
     );
   }, [allDepartments]);
+
+  // Fetch specializations
+  useEffect(() => {
+    const fetchSpecializations = async () => {
+      try {
+        if (!user?.token) {
+          throw new Error("Admin authentication token is missing.");
+        }
+
+        const response = await fetch(
+          "http://localhost:5122/api/Specializations",
+          {
+            headers: {
+              Authorization: `Bearer ${user.token}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch specializations. Status: ${response.status}`,
+          );
+        }
+
+        const specializationsData = await response.json();
+
+        setSpecializations(specializationsData);
+        setSpecializationError("");
+      } catch (error) {
+        console.error("Specialization loading error:", error);
+        setSpecializationError(
+          error.message || "Unable to load specializations.",
+        );
+      } finally {
+        setSpecializationLoading(false);
+      }
+    };
+
+    fetchSpecializations();
+  }, [user?.token]);
 
   // Fetch curricula
   useEffect(() => {
@@ -682,6 +735,7 @@ function AdminDashboard({ user, onLogout }) {
       setStudents={setStudents}
       sections={sectionOptions}
       programs={programs}
+      specializations={specializations}
       admissionBatches={admissionBatches}
       admissionBatchLoading={admissionBatchLoading}
       admissionBatchError={admissionBatchError}
@@ -735,6 +789,18 @@ function AdminDashboard({ user, onLogout }) {
                 faculty={faculty}
                 loading={departmentLoading}
                 error={departmentError}
+              />
+            );
+
+          case "manageSpecializations":
+            return (
+              <ManageSpecializations
+                user={user}
+                programs={programs}
+                specializations={specializations}
+                setSpecializations={setSpecializations}
+                loading={specializationLoading}
+                error={specializationError}
               />
             );
 

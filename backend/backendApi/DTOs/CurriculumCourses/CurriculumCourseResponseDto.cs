@@ -1,4 +1,3 @@
-
 namespace backendApi.DTOs.CurriculumCourses;
 
 public class CurriculumCourseResponseDto
@@ -16,6 +15,12 @@ public class CurriculumCourseResponseDto
     public int Credits { get; set; }
 
     public int SemesterNumber { get; set; }
+
+    public string? BucketName { get; set; }
+
+    public int? SpecializationId { get; set; }
+
+    public string? SpecializationName { get; set; }
 
     public bool IsMandatory { get; set; }
 }

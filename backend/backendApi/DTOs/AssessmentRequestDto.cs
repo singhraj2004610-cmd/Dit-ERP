@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 
 namespace backendApi.DTOs;
@@ -13,4 +12,6 @@ public class AssessmentRequestDto
 
     [Range(typeof(decimal), "0.01", "999999999")]
     public decimal MaximumMarks { get; set; }
+
+    public int? CourseAssessmentComponentId { get; set; }
 }

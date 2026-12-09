@@ -1,4 +1,3 @@
-
 namespace backendApi.DTOs;
 
 public class AssessmentResponseDto
@@ -17,6 +16,9 @@ public class AssessmentResponseDto
 
     public string Name { get; set; } = string.Empty;
     public decimal MaximumMarks { get; set; }
+
+    public int? CourseAssessmentComponentId { get; set; }
+    public string? CourseAssessmentComponentName { get; set; }
 
     public int TotalStudents { get; set; }
     public int MarksEntered { get; set; }

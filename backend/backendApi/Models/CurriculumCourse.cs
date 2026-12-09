@@ -15,5 +15,12 @@ public class CurriculumCourse
 
     public int SemesterNumber { get; set; }
 
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? BucketName { get; set; }
+
+    public int? SpecializationId { get; set; }
+
+    public Specialization? Specialization { get; set; }
+
     public bool IsMandatory { get; set; } = true;
 }
