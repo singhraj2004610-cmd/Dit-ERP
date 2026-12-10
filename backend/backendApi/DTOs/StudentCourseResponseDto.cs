@@ -1,3 +1,4 @@
+
 namespace backendApi.DTOs;
 
 public class StudentCourseResponseDto
@@ -5,6 +6,10 @@ public class StudentCourseResponseDto
     public int EnrollmentId { get; set; }
 
     public int ClassAssignmentId { get; set; }
+
+    public int CourseId { get; set; }
+
+    public int AcademicTermId { get; set; }
 
     public string AcademicYearName { get; set; } = string.Empty;
     public string AcademicSession { get; set; } = string.Empty;

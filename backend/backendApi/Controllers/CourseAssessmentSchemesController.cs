@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using backendApi.Data;
 using backendApi.DTOs;
 using backendApi.Models;
@@ -9,7 +10,7 @@ namespace backendApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,Teacher,Student")]
 public class CourseAssessmentSchemesController : ControllerBase
 {
     private readonly CollegeERPDbContext _context;
@@ -19,16 +20,69 @@ public class CourseAssessmentSchemesController : ControllerBase
         _context = context;
     }
 
+    private bool IsAdmin => User.IsInRole("Admin");
+
+    private bool TryGetTeacherId(out int teacherId)
+    {
+        return int.TryParse(
+            User.FindFirstValue("TeacherId"),
+            out teacherId);
+    }
+
+   private async Task<bool> CanAccessCourseAndTermAsync(
+    int courseId,
+    int academicTermId)
+{
+    if (IsAdmin)
+        return true;
+
+    if (User.IsInRole("Teacher"))
+    {
+        if (!TryGetTeacherId(out var teacherId))
+            return false;
+
+        return await _context.ClassAssignments.AnyAsync(a =>
+            a.TeacherId == teacherId &&
+            a.CourseId == courseId &&
+            a.AcademicTermId == academicTermId);
+    }
+
+    if (User.IsInRole("Student"))
+    {
+        var studentIdClaim = User.FindFirstValue("StudentId");
+
+        if (!int.TryParse(studentIdClaim, out var studentId))
+            return false;
+
+        return await _context.StudentCourseEnrollments.AnyAsync(e =>
+            e.StudentId == studentId &&
+            e.Status != "Withdrawn" &&
+            e.Student.Status == "Active" &&
+            e.ClassAssignment.CourseId == courseId &&
+            e.ClassAssignment.AcademicTermId == academicTermId);
+    }
+
+    return false;
+}
+
     [HttpGet]
     public async Task<ActionResult<IEnumerable<CourseAssessmentSchemeResponseDto>>> GetAll()
     {
-        var schemes = await _context.CourseAssessmentSchemes
-            .AsNoTracking()
-            .Include(s => s.Course)
-            .Include(s => s.AcademicTerm)
-                .ThenInclude(t => t.AcademicYear)
-            .Include(s => s.Components)
-            .Include(s => s.GradeCutoffs)
+        var query = GetSchemeQuery();
+
+        if (!IsAdmin)
+        {
+            if (!TryGetTeacherId(out var teacherId))
+                return Unauthorized();
+
+            query = query.Where(s =>
+                _context.ClassAssignments.Any(a =>
+                    a.TeacherId == teacherId &&
+                    a.CourseId == s.CourseId &&
+                    a.AcademicTermId == s.AcademicTermId));
+        }
+
+        var schemes = await query
             .OrderBy(s => s.Course.Code)
             .ThenBy(s => s.AcademicTerm.Name)
             .ToListAsync();
@@ -45,6 +99,11 @@ public class CourseAssessmentSchemesController : ControllerBase
         if (scheme == null)
             return NotFound(new { message = "Assessment scheme not found." });
 
+        if (!await CanAccessCourseAndTermAsync(
+            scheme.CourseId,
+            scheme.AcademicTermId))
+            return Forbid();
+
         return Ok(MapToResponse(scheme));
     }
 
@@ -59,16 +118,24 @@ public class CourseAssessmentSchemesController : ControllerBase
                 s.AcademicTermId == academicTermId);
 
         if (scheme == null)
-            return NotFound(new { message = "No assessment scheme exists for this course and academic term." });
+            return NotFound(new
+            {
+                message = "No assessment scheme exists for this course and academic term."
+            });
+
+        if (!await CanAccessCourseAndTermAsync(courseId, academicTermId))
+            return Forbid();
 
         return Ok(MapToResponse(scheme));
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<CourseAssessmentSchemeResponseDto>> Create(
         CourseAssessmentSchemeRequestDto request)
     {
         var validationError = ValidateScheme(request);
+
         if (validationError != null)
             return BadRequest(new { message = validationError });
 
@@ -90,7 +157,10 @@ public class CourseAssessmentSchemesController : ControllerBase
                 s.AcademicTermId == request.AcademicTermId);
 
         if (alreadyExists)
-            return Conflict(new { message = "An assessment scheme already exists for this course and academic term." });
+            return Conflict(new
+            {
+                message = "An assessment scheme already exists for this course and academic term."
+            });
 
         var scheme = new CourseAssessmentScheme
         {
@@ -126,6 +196,127 @@ public class CourseAssessmentSchemesController : ControllerBase
             MapToResponse(created));
     }
 
+    // PATCH: api/CourseAssessmentSchemes/1/publish
+    [HttpPatch("{id:int}/publish")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> PublishResults(int id)
+    {
+        var scheme = await _context.CourseAssessmentSchemes
+            .Include(s => s.Components)
+            .Include(s => s.GradeCutoffs)
+            .FirstOrDefaultAsync(s => s.Id == id);
+
+        if (scheme == null)
+            return NotFound(new { message = "Assessment scheme not found." });
+
+        if (!scheme.IsActive)
+            return Conflict(new { message = "An inactive assessment scheme cannot be published." });
+
+        if (scheme.IsResultsPublished)
+            return Conflict(new { message = "Results have already been published." });
+
+        if (scheme.Components.Count == 0 || scheme.GradeCutoffs.Count == 0)
+            return Conflict(new { message = "The scheme must contain assessment components and grade cutoffs." });
+
+        var assignments = await _context.ClassAssignments
+            .Where(a =>
+                a.CourseId == scheme.CourseId &&
+                a.AcademicTermId == scheme.AcademicTermId)
+            .Select(a => new { a.Id })
+            .ToListAsync();
+
+        if (assignments.Count == 0)
+            return Conflict(new { message = "No class assignments exist for this course and academic term." });
+
+        var assignmentIds = assignments.Select(a => a.Id).ToList();
+
+        foreach (var component in scheme.Components)
+        {
+            var componentAssessments = await _context.Assessments
+                .Where(a =>
+                    a.CourseAssessmentComponentId == component.Id &&
+                    assignmentIds.Contains(a.ClassAssignmentId))
+                .Select(a => new
+                {
+                    a.Id,
+                    a.ClassAssignmentId,
+                    a.Name
+                })
+                .ToListAsync();
+
+            if (componentAssessments.Count == 0)
+            {
+                return Conflict(new
+                {
+                    message = $"No assessment has been created for the '{component.Name}' component."
+                });
+            }
+
+            foreach (var assignmentId in assignmentIds)
+            {
+                var activeStudentIds = await _context.StudentCourseEnrollments
+                    .Where(e =>
+                        e.ClassAssignmentId == assignmentId &&
+                        e.Status != "Withdrawn" &&
+                        e.Student.Status == "Active")
+                    .Select(e => e.StudentId)
+                    .Distinct()
+                    .ToListAsync();
+
+                if (activeStudentIds.Count == 0)
+                    continue;
+
+                var assignmentAssessments = componentAssessments
+                    .Where(a => a.ClassAssignmentId == assignmentId)
+                    .ToList();
+
+                if (assignmentAssessments.Count == 0)
+                {
+                    return Conflict(new
+                    {
+                        message = $"The '{component.Name}' component has no assessment for class assignment {assignmentId}, which has active enrolled students."
+                    });
+                }
+
+                foreach (var assessment in assignmentAssessments)
+                {
+                    var markedStudentIds = await _context.Marks
+                        .Where(m =>
+                            m.AssessmentId == assessment.Id &&
+                            activeStudentIds.Contains(m.StudentId))
+                        .Select(m => m.StudentId)
+                        .Distinct()
+                        .ToListAsync();
+
+                    var missingStudentIds = activeStudentIds
+                        .Except(markedStudentIds)
+                        .ToList();
+
+                    if (missingStudentIds.Count > 0)
+                    {
+                        return Conflict(new
+                        {
+                            message = $"Marks are missing for assessment '{assessment.Name}' in component '{component.Name}'.",
+                            assessmentId = assessment.Id,
+                            assessmentName = assessment.Name,
+                            missingStudentIds
+                        });
+                    }
+                }
+            }
+        }
+
+        scheme.IsResultsPublished = true;
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = "Course results published successfully.",
+            schemeId = scheme.Id,
+            scheme.IsResultsPublished
+        });
+    }
+
     private IQueryable<CourseAssessmentScheme> GetSchemeQuery()
     {
         return _context.CourseAssessmentSchemes
@@ -155,6 +346,7 @@ public class CourseAssessmentSchemesController : ControllerBase
         }
 
         var totalWeightage = request.Components.Sum(c => c.Weightage);
+
         if (totalWeightage != 100m)
             return $"Component weightages must total exactly 100%. Current total: {totalWeightage}%.";
 

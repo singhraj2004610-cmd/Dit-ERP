@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -8,6 +10,7 @@ namespace backendApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "Admin,Teacher")]
 public class AssessmentsController : ControllerBase
 {
     private readonly CollegeERPDbContext _context;
@@ -17,12 +20,45 @@ public class AssessmentsController : ControllerBase
         _context = context;
     }
 
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<AssessmentResponseDto>>> GetAll()
+    private bool IsAdmin => User.IsInRole("Admin");
+
+    private bool TryGetTeacherId(out int teacherId)
     {
-        var assessments = await _context.Assessments
+        return int.TryParse(
+            User.FindFirstValue("TeacherId"),
+            out teacherId);
+    }
+
+    private async Task<bool> CanAccessAssignmentAsync(int assignmentId)
+    {
+        if (IsAdmin)
+            return true;
+
+        if (!TryGetTeacherId(out var teacherId))
+            return false;
+
+        return await _context.ClassAssignments.AnyAsync(a =>
+            a.Id == assignmentId &&
+            a.TeacherId == teacherId);
+    }
+
+    private async Task<bool> CanAccessAssessmentAsync(int assessmentId)
+    {
+        if (IsAdmin)
+            return true;
+
+        if (!TryGetTeacherId(out var teacherId))
+            return false;
+
+        return await _context.Assessments.AnyAsync(a =>
+            a.Id == assessmentId &&
+            a.ClassAssignment.TeacherId == teacherId);
+    }
+
+    private IQueryable<AssessmentResponseDto> AssessmentQuery()
+    {
+        return _context.Assessments
             .AsNoTracking()
-            .OrderBy(a => a.Name)
             .Select(a => new AssessmentResponseDto
             {
                 Id = a.Id,
@@ -35,45 +71,47 @@ public class AssessmentsController : ControllerBase
                 Name = a.Name,
                 MaximumMarks = a.MaximumMarks,
                 CourseAssessmentComponentId = a.CourseAssessmentComponentId,
-                CourseAssessmentComponentName = a.CourseAssessmentComponent == null
-                    ? null
-                    : a.CourseAssessmentComponent.Name,
-                TotalStudents = a.ClassAssignment.Section.Students.Count,
+                CourseAssessmentComponentName =
+                    a.CourseAssessmentComponent == null
+                        ? null
+                        : a.CourseAssessmentComponent.Name,
+                TotalStudents = _context.StudentCourseEnrollments.Count(e =>
+                    e.ClassAssignmentId == a.ClassAssignmentId &&
+                    e.Student.Status == "Active"),
                 MarksEntered = a.Marks.Count
-            })
-            .ToListAsync();
+            });
+    }
 
-        return Ok(assessments);
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<AssessmentResponseDto>>> GetAll()
+    {
+        var query = AssessmentQuery();
+
+        if (!IsAdmin)
+        {
+            if (!TryGetTeacherId(out var teacherId))
+                return Unauthorized();
+
+            query = query.Where(a =>
+                _context.ClassAssignments.Any(c =>
+                    c.Id == a.ClassAssignmentId &&
+                    c.TeacherId == teacherId));
+        }
+
+        return Ok(await query.OrderBy(a => a.Name).ToListAsync());
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<AssessmentResponseDto>> GetById(int id)
     {
-        var assessment = await _context.Assessments
-            .AsNoTracking()
-            .Where(a => a.Id == id)
-            .Select(a => new AssessmentResponseDto
-            {
-                Id = a.Id,
-                ClassAssignmentId = a.ClassAssignmentId,
-                CourseCode = a.ClassAssignment.Course.Code,
-                CourseName = a.ClassAssignment.Course.Name,
-                SectionId = a.ClassAssignment.SectionId,
-                SectionCode = a.ClassAssignment.Section.Code,
-                TeacherName = a.ClassAssignment.Teacher.FullName,
-                Name = a.Name,
-                MaximumMarks = a.MaximumMarks,
-                CourseAssessmentComponentId = a.CourseAssessmentComponentId,
-                CourseAssessmentComponentName = a.CourseAssessmentComponent == null
-                    ? null
-                    : a.CourseAssessmentComponent.Name,
-                TotalStudents = a.ClassAssignment.Section.Students.Count,
-                MarksEntered = a.Marks.Count
-            })
-            .FirstOrDefaultAsync();
+        var assessment = await AssessmentQuery()
+            .FirstOrDefaultAsync(a => a.Id == id);
 
         if (assessment == null)
             return NotFound(new { message = "Assessment not found." });
+
+        if (!await CanAccessAssessmentAsync(id))
+            return Forbid();
 
         return Ok(assessment);
     }
@@ -82,34 +120,18 @@ public class AssessmentsController : ControllerBase
     public async Task<ActionResult<IEnumerable<AssessmentResponseDto>>>
         GetByAssignment(int assignmentId)
     {
-        var assignmentExists = await _context.ClassAssignments
+        var exists = await _context.ClassAssignments
             .AnyAsync(a => a.Id == assignmentId);
 
-        if (!assignmentExists)
+        if (!exists)
             return NotFound(new { message = "Class assignment not found." });
 
-        var assessments = await _context.Assessments
-            .AsNoTracking()
+        if (!await CanAccessAssignmentAsync(assignmentId))
+            return Forbid();
+
+        var assessments = await AssessmentQuery()
             .Where(a => a.ClassAssignmentId == assignmentId)
             .OrderBy(a => a.Name)
-            .Select(a => new AssessmentResponseDto
-            {
-                Id = a.Id,
-                ClassAssignmentId = a.ClassAssignmentId,
-                CourseCode = a.ClassAssignment.Course.Code,
-                CourseName = a.ClassAssignment.Course.Name,
-                SectionId = a.ClassAssignment.SectionId,
-                SectionCode = a.ClassAssignment.Section.Code,
-                TeacherName = a.ClassAssignment.Teacher.FullName,
-                Name = a.Name,
-                MaximumMarks = a.MaximumMarks,
-                CourseAssessmentComponentId = a.CourseAssessmentComponentId,
-                CourseAssessmentComponentName = a.CourseAssessmentComponent == null
-                    ? null
-                    : a.CourseAssessmentComponent.Name,
-                TotalStudents = a.ClassAssignment.Section.Students.Count,
-                MarksEntered = a.Marks.Count
-            })
             .ToListAsync();
 
         return Ok(assessments);
@@ -119,6 +141,9 @@ public class AssessmentsController : ControllerBase
     public async Task<ActionResult<AssessmentResponseDto>> Create(
         AssessmentRequestDto request)
     {
+        if (!await CanAccessAssignmentAsync(request.ClassAssignmentId))
+            return Forbid();
+
         var assignment = await _context.ClassAssignments
             .Include(a => a.Teacher)
             .Include(a => a.Course)
@@ -181,8 +206,9 @@ public class AssessmentsController : ControllerBase
             MaximumMarks = assessment.MaximumMarks,
             CourseAssessmentComponentId = assessment.CourseAssessmentComponentId,
             CourseAssessmentComponentName = componentResult.ComponentName,
-            TotalStudents = await _context.Students.CountAsync(
-                s => s.SectionId == assignment.SectionId),
+            TotalStudents = await _context.StudentCourseEnrollments.CountAsync(
+                e => e.ClassAssignmentId == assignment.Id &&
+                     e.Student.Status == "Active"),
             MarksEntered = 0
         };
 
@@ -204,11 +230,29 @@ public class AssessmentsController : ControllerBase
         if (assessment == null)
             return NotFound(new { message = "Assessment not found." });
 
+        if (!await CanAccessAssessmentAsync(id))
+            return Forbid();
+
         if (assessment.ClassAssignmentId != request.ClassAssignmentId)
             return BadRequest(new
             {
                 message = "An assessment cannot be moved to a different class assignment."
             });
+
+        if (assessment.CourseAssessmentComponentId.HasValue)
+        {
+            var published = await _context.Assessments
+                .Where(a => a.Id == id)
+                .AnyAsync(a =>
+                    a.CourseAssessmentComponent!
+                        .CourseAssessmentScheme.IsResultsPublished);
+
+            if (published)
+                return Conflict(new
+                {
+                    message = "Results have been published. This assessment cannot be changed."
+                });
+        }
 
         var name = request.Name.Trim();
 
@@ -283,8 +327,9 @@ public class AssessmentsController : ControllerBase
             MaximumMarks = assessment.MaximumMarks,
             CourseAssessmentComponentId = assessment.CourseAssessmentComponentId,
             CourseAssessmentComponentName = componentResult.ComponentName,
-            TotalStudents = await _context.Students.CountAsync(
-                s => s.SectionId == assignment.SectionId),
+            TotalStudents = await _context.StudentCourseEnrollments.CountAsync(
+                e => e.ClassAssignmentId == assignment.Id &&
+                     e.Student.Status == "Active"),
             MarksEntered = assessment.Marks.Count
         };
 
@@ -300,6 +345,24 @@ public class AssessmentsController : ControllerBase
 
         if (assessment == null)
             return NotFound(new { message = "Assessment not found." });
+
+        if (!await CanAccessAssessmentAsync(id))
+            return Forbid();
+
+        if (assessment.CourseAssessmentComponentId.HasValue)
+        {
+            var published = await _context.Assessments
+                .Where(a => a.Id == id)
+                .AnyAsync(a =>
+                    a.CourseAssessmentComponent!
+                        .CourseAssessmentScheme.IsResultsPublished);
+
+            if (published)
+                return Conflict(new
+                {
+                    message = "Published results prevent this assessment from being deleted."
+                });
+        }
 
         if (assessment.Marks.Any())
             return Conflict(new
@@ -356,6 +419,7 @@ public class AssessmentsController : ControllerBase
 
         var existingMaximum = await _context.Assessments
             .Where(a =>
+                a.ClassAssignmentId == assignment.Id &&
                 a.CourseAssessmentComponentId == component.Id &&
                 a.Id != excludedAssessmentId)
             .SumAsync(a => (decimal?)a.MaximumMarks) ?? 0m;

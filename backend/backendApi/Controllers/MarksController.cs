@@ -1,4 +1,6 @@
 
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using backendApi.Data;
@@ -9,6 +11,7 @@ namespace backendApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class MarksController : ControllerBase
 {
     private readonly CollegeERPDbContext _context;
@@ -18,16 +21,61 @@ public class MarksController : ControllerBase
         _context = context;
     }
 
+    private bool IsAdmin =>
+        User.IsInRole("Admin");
+
+    private bool TryGetTeacherId(out int teacherId)
+    {
+        return int.TryParse(
+            User.FindFirstValue("TeacherId"),
+            out teacherId);
+    }
+
+    private async Task<bool> CanAccessAssessmentAsync(int assessmentId)
+    {
+        if (IsAdmin)
+            return true;
+
+        if (!User.IsInRole("Teacher") ||
+            !TryGetTeacherId(out var teacherId))
+            return false;
+
+        return await _context.Assessments
+            .AnyAsync(a =>
+                a.Id == assessmentId &&
+                a.ClassAssignment.TeacherId == teacherId);
+    }
+
+    private async Task<bool> IsResultsPublishedAsync(int assessmentId)
+    {
+        var assessment = await _context.Assessments
+            .AsNoTracking()
+            .Where(a => a.Id == assessmentId)
+            .Select(a => new
+            {
+                a.CourseAssessmentComponentId,
+                SchemePublished = a.CourseAssessmentComponent != null &&
+                    a.CourseAssessmentComponent.CourseAssessmentScheme.IsResultsPublished
+            })
+            .FirstOrDefaultAsync();
+
+        return assessment?.SchemePublished ?? false;
+    }
+
     // GET: api/marks/assessment/1
     [HttpGet("assessment/{assessmentId:int}")]
+    [Authorize(Roles = "Admin,Teacher")]
     public async Task<ActionResult<IEnumerable<MarkResponseDto>>>
         GetByAssessment(int assessmentId)
     {
-        var assessmentExists = await _context.Assessments
+        var exists = await _context.Assessments
             .AnyAsync(a => a.Id == assessmentId);
 
-        if (!assessmentExists)
+        if (!exists)
             return NotFound(new { message = "Assessment not found." });
+
+        if (!await CanAccessAssessmentAsync(assessmentId))
+            return Forbid();
 
         var marks = await _context.Marks
             .AsNoTracking()
@@ -50,8 +98,8 @@ public class MarksController : ControllerBase
     }
 
     // GET: api/marks/assessment/1/students
-    // Returns all eligible students and their existing marks, if entered.
     [HttpGet("assessment/{assessmentId:int}/students")]
+    [Authorize(Roles = "Admin,Teacher")]
     public async Task<IActionResult> GetEligibleStudents(int assessmentId)
     {
         var assessment = await _context.Assessments
@@ -68,20 +116,29 @@ public class MarksController : ControllerBase
         if (assessment == null)
             return NotFound(new { message = "Assessment not found." });
 
-        var students = await _context.Students
+        if (!await CanAccessAssessmentAsync(assessmentId))
+            return Forbid();
+
+        var students = await _context.StudentCourseEnrollments
             .AsNoTracking()
-            .Where(s => s.SectionId == assessment.SectionId)
-            .OrderBy(s => s.RollNumber)
-            .Select(s => new
+            .Where(e =>
+                e.ClassAssignmentId ==
+                    _context.Assessments
+                        .Where(a => a.Id == assessmentId)
+                        .Select(a => a.ClassAssignmentId)
+                        .FirstOrDefault() &&
+                e.Student.Status == "Active")
+            .OrderBy(e => e.Student.RollNumber)
+            .Select(e => new
             {
-                s.Id,
-                s.RollNumber,
-                s.FullName,
-                MarkId = s.Marks
+                e.Student.Id,
+                e.Student.RollNumber,
+                e.Student.FullName,
+                MarkId = e.Student.Marks
                     .Where(m => m.AssessmentId == assessmentId)
                     .Select(m => (int?)m.Id)
                     .FirstOrDefault(),
-                ObtainedMarks = s.Marks
+                ObtainedMarks = e.Student.Marks
                     .Where(m => m.AssessmentId == assessmentId)
                     .Select(m => (decimal?)m.ObtainedMarks)
                     .FirstOrDefault()
@@ -96,8 +153,9 @@ public class MarksController : ControllerBase
         });
     }
 
-    // GET: api/marks/student/1
+    // GET: api/marks/student/1 (Admin only)
     [HttpGet("student/{studentId:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IEnumerable<MarkResponseDto>>>
         GetByStudent(int studentId)
     {
@@ -128,18 +186,31 @@ public class MarksController : ControllerBase
     }
 
     // POST: api/marks/assessment/1
-    // Submit marks for multiple students.
     [HttpPost("assessment/{assessmentId:int}")]
+    [Authorize(Roles = "Admin,Teacher")]
     public async Task<IActionResult> SubmitMarks(
         int assessmentId,
         MarkRequestDto request)
     {
         var assessment = await _context.Assessments
-            .AsNoTracking()
+            .Include(a => a.CourseAssessmentComponent)
+                .ThenInclude(c => c!.CourseAssessmentScheme)
             .FirstOrDefaultAsync(a => a.Id == assessmentId);
 
         if (assessment == null)
             return NotFound(new { message = "Assessment not found." });
+
+        if (!await CanAccessAssessmentAsync(assessmentId))
+            return Forbid();
+
+        if (assessment.CourseAssessmentComponent?
+                .CourseAssessmentScheme.IsResultsPublished == true)
+        {
+            return Conflict(new
+            {
+                message = "Results have been published. Marks can no longer be changed."
+            });
+        }
 
         if (request.Records == null || request.Records.Count == 0)
             return BadRequest(new { message = "At least one student mark is required." });
@@ -179,23 +250,22 @@ public class MarksController : ControllerBase
             .Select(r => r.StudentId)
             .ToList();
 
-        var eligibleStudentIds = await _context.Students
-            .Where(s => s.SectionId ==
-                _context.Assessments
-                    .Where(a => a.Id == assessmentId)
-                    .Select(a => a.ClassAssignment.SectionId)
-                    .FirstOrDefault())
-            .Select(s => s.Id)
+        var enrolledStudentIds = await _context.StudentCourseEnrollments
+            .Where(e =>
+                e.ClassAssignmentId == assessment.ClassAssignmentId &&
+                studentIds.Contains(e.StudentId) &&
+                e.Student.Status == "Active")
+            .Select(e => e.StudentId)
             .ToListAsync();
 
         var invalidStudentIds = studentIds
-            .Except(eligibleStudentIds)
+            .Except(enrolledStudentIds)
             .ToList();
 
         if (invalidStudentIds.Count > 0)
             return BadRequest(new
             {
-                message = "Some students do not belong to the section assigned to this assessment.",
+                message = "Some students are not actively enrolled in this class assignment.",
                 studentIds = invalidStudentIds
             });
 
@@ -209,7 +279,7 @@ public class MarksController : ControllerBase
         if (existingStudentIds.Count > 0)
             return Conflict(new
             {
-                message = "Marks have already been entered for some students. Use the update endpoint to correct existing marks.",
+                message = "Marks already exist for some students. Use the update endpoint.",
                 studentIds = existingStudentIds
             });
 
@@ -248,18 +318,32 @@ public class MarksController : ControllerBase
     }
 
     // PUT: api/marks/1
-    // Correct an individual student's marks.
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin,Teacher")]
     public async Task<IActionResult> UpdateMark(
         int id,
         MarkUpdateRequestDto request)
     {
         var mark = await _context.Marks
             .Include(m => m.Assessment)
+                .ThenInclude(a => a.CourseAssessmentComponent)
+                    .ThenInclude(c => c!.CourseAssessmentScheme)
             .FirstOrDefaultAsync(m => m.Id == id);
 
         if (mark == null)
             return NotFound(new { message = "Mark record not found." });
+
+        if (!await CanAccessAssessmentAsync(mark.AssessmentId))
+            return Forbid();
+
+        if (mark.Assessment.CourseAssessmentComponent?
+                .CourseAssessmentScheme.IsResultsPublished == true)
+        {
+            return Conflict(new
+            {
+                message = "Results have been published. Marks can no longer be changed."
+            });
+        }
 
         if (request.ObtainedMarks < 0 ||
             request.ObtainedMarks > mark.Assessment.MaximumMarks)
@@ -271,7 +355,6 @@ public class MarksController : ControllerBase
         }
 
         mark.ObtainedMarks = request.ObtainedMarks;
-
         await _context.SaveChangesAsync();
 
         return Ok(new
@@ -284,4 +367,130 @@ public class MarksController : ControllerBase
             mark.Assessment.MaximumMarks
         });
     }
+
+    // GET: api/marks/my
+    [HttpGet("my")]
+    [Authorize(Roles = "Student")]
+    public async Task<IActionResult> GetMyMarks()
+    {
+        var studentIdClaim = User.FindFirstValue("StudentId");
+
+        if (!int.TryParse(studentIdClaim, out var studentId))
+            return Unauthorized(new { message = "Student identity not found in token." });
+
+        var enrollments = await _context.StudentCourseEnrollments
+            .AsNoTracking()
+            .Where(e =>
+                e.StudentId == studentId &&
+                e.Status != "Withdrawn" &&
+                e.Student.Status == "Active" &&
+                e.ClassAssignment.AcademicTermId != null)
+            .Include(e => e.ClassAssignment)
+                .ThenInclude(a => a.Course)
+            .Include(e => e.ClassAssignment)
+                .ThenInclude(a => a.AcademicTerm)
+                    .ThenInclude(t => t!.AcademicYear)
+            .OrderBy(e => e.ClassAssignment.Course.Code)
+            .ToListAsync();
+
+        var results = new List<StudentCourseResultResponseDto>();
+
+        foreach (var enrollment in enrollments)
+        {
+            var assignment = enrollment.ClassAssignment;
+            var termId = assignment.AcademicTermId;
+
+            if (termId == null || assignment.AcademicTerm == null)
+                continue;
+
+            var scheme = await _context.CourseAssessmentSchemes
+                .AsNoTracking()
+                .Where(s =>
+                    s.CourseId == assignment.CourseId &&
+                    s.AcademicTermId == termId.Value &&
+                    s.IsActive &&
+                    s.IsResultsPublished)
+                .Include(s => s.Components)
+                    .ThenInclude(c => c.Assessments)
+                        .ThenInclude(a => a.Marks)
+                .Include(s => s.GradeCutoffs)
+                .FirstOrDefaultAsync();
+
+            // Never expose marks belonging to an unpublished scheme.
+            if (scheme == null)
+                continue;
+
+            var componentResults = new List<StudentComponentMarksDto>();
+            decimal totalWeightedMarks = 0;
+
+            foreach (var component in scheme.Components
+                .OrderBy(c => c.DisplayOrder))
+            {
+                // Only assessments belonging to this student's class assignment
+                // contribute to this enrollment's result.
+                var assessments = component.Assessments
+                    .Where(a => a.ClassAssignmentId == assignment.Id)
+                    .ToList();
+
+                var assessmentMaximum = assessments.Sum(a => a.MaximumMarks);
+
+                var assessmentObtained = assessments
+                    .SelectMany(a => a.Marks)
+                    .Where(m => m.StudentId == studentId)
+                    .Sum(m => m.ObtainedMarks);
+
+                var weightedMarks = component.ConductedMarks > 0
+                    ? assessmentObtained / component.ConductedMarks
+                        * component.Weightage
+                    : 0;
+
+                weightedMarks = Math.Round(
+                    weightedMarks, 2, MidpointRounding.AwayFromZero);
+
+                totalWeightedMarks += weightedMarks;
+
+                componentResults.Add(new StudentComponentMarksDto
+                {
+                    ComponentId = component.Id,
+                    ComponentName = component.Name,
+                    ConductedMarks = component.ConductedMarks,
+                    Weightage = component.Weightage,
+                    AssessmentMaximumMarks = assessmentMaximum,
+                    AssessmentObtainedMarks = assessmentObtained,
+                    WeightageMarks = weightedMarks
+                });
+            }
+
+            totalWeightedMarks = Math.Round(
+                totalWeightedMarks, 2, MidpointRounding.AwayFromZero);
+
+            var cutoff = scheme.GradeCutoffs.FirstOrDefault(g =>
+                totalWeightedMarks >= g.MinimumPercentage &&
+                (totalWeightedMarks < g.MaximumPercentage ||
+                 (totalWeightedMarks == 100 && g.MaximumPercentage == 100)));
+
+            results.Add(new StudentCourseResultResponseDto
+            {
+                EnrollmentId = enrollment.Id,
+                ClassAssignmentId = assignment.Id,
+                CourseCode = assignment.Course.Code,
+                CourseName = assignment.Course.Name,
+                AcademicYearName = assignment.AcademicTerm.AcademicYear.Name,
+                AcademicTermName = assignment.AcademicTerm.Name,
+                ObtainedMarks = totalWeightedMarks,
+                MaximumMarks = 100,
+                Grade = cutoff?.Grade,
+                GradePoint = cutoff?.GradePoint,
+                ResultStatus = cutoff == null
+                    ? "Completed"
+                    : cutoff.Grade.Equals("F", StringComparison.OrdinalIgnoreCase)
+                        ? "Failed"
+                        : "Completed",
+                Components = componentResults
+            });
+        }
+
+        return Ok(results);
+    }
 }
+

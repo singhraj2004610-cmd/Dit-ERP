@@ -17,6 +17,9 @@ import ManageAdmissionBatches from "./pages/ManageAdmissionBatches";
 import ManageAcademicYears from "./pages/ManageAcademicYears";
 import ManageAcademicTerms from "./pages/ManageAcademicTerms";
 import ManageClassAssignments from "./pages/ManageClassAssignments";
+import ManageAssessmentSchemes from "./pages/ManageAssessmentSchemes";
+import ManageAssessments from "./pages/ManageAssessments";
+import ManageStudentEnrollments from "./pages/ManageStudentEnrollments";
 import ManagePasswords from "./pages/ManagePasswords";
 
 const pageLabels = {
@@ -38,6 +41,9 @@ const pageLabels = {
   manageAcademicTerms: "Academic Term Management",
   manageCurricula: "Curriculum Management",
   manageClassAssignments: "Class Assignment Management",
+  manageAssessmentSchemes: "Assessment Scheme Management",
+  manageAssessments: "Assessment Management",
+  manageStudentEnrollments: "Student Course Enrollment",
   managePasswords: "Manage Passwords",
 };
 
@@ -73,6 +79,9 @@ const menus = [
       { label: "Manage Academic Years", page: "manageAcademicYears" },
       { label: "Manage Academic Terms", page: "manageAcademicTerms" },
       { label: "Manage Class Assignments", page: "manageClassAssignments" },
+      { label: "Assessment Schemes", page: "manageAssessmentSchemes" },
+      { label: "Manage Assessments", page: "manageAssessments" },
+      { label: "Student Course Enrollment", page: "manageStudentEnrollments" },
       { label: "Manage Courses", page: "manageCourses" },
       {
         label: "Curriculum Course Assignment",
@@ -895,6 +904,20 @@ specializationName: s.specializationName ?? "",
                 academicTerms={academicTerms}
               />
             );
+
+          case "manageAssessmentSchemes":
+            return (
+              <ManageAssessmentSchemes
+                user={user}
+                courses={courses}
+                academicTerms={academicTerms}
+              />
+            );
+
+          case "manageStudentEnrollments":
+            return <ManageStudentEnrollments user={user} />;
+          case "manageAssessments":
+            return <ManageAssessments user={user} />;
 
           case "manageSections":
             return (
