@@ -7,9 +7,11 @@ public class StudentCourseResultResponseDto
 
     public string CourseCode { get; set; } = string.Empty;
     public string CourseName { get; set; } = string.Empty;
-
+    public decimal CourseCredits { get; set; }
     public string AcademicYearName { get; set; } = string.Empty;
     public string AcademicTermName { get; set; } = string.Empty;
+
+    public int SemesterNumber { get; set; }
 
     public decimal ObtainedMarks { get; set; }
     public decimal MaximumMarks { get; set; } = 100;

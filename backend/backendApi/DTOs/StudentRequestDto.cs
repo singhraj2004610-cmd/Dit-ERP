@@ -97,6 +97,8 @@ public class StudentResponseDto
 
     public string? AdmissionBatchName { get; set; }
     public string? ProgramName { get; set; }
+    public string? ProgramCode { get; set; }
+public int? AdmissionYear { get; set; }
     public string? DepartmentName { get; set; }
 
     public int? SpecializationId { get; set; }

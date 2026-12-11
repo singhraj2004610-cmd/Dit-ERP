@@ -378,6 +378,19 @@ public class MarksController : ControllerBase
         if (!int.TryParse(studentIdClaim, out var studentId))
             return Unauthorized(new { message = "Student identity not found in token." });
 
+        var student = await _context.Students
+.AsNoTracking()
+.Include(s => s.AdmissionBatch)
+    .ThenInclude(b => b!.Curriculum)
+.FirstOrDefaultAsync(s =>
+    s.Id == studentId &&
+    s.Status == "Active");
+
+        if (student == null)
+            return NotFound(new { message = "Active student not found." });
+
+        var curriculumId = student.AdmissionBatch?.CurriculumId;
+
         var enrollments = await _context.StudentCourseEnrollments
             .AsNoTracking()
             .Where(e =>
@@ -402,6 +415,21 @@ public class MarksController : ControllerBase
 
             if (termId == null || assignment.AcademicTerm == null)
                 continue;
+
+                var curriculumCourse = curriculumId.HasValue
+    ? await _context.CurriculumCourses
+        .AsNoTracking()
+        .Where(cc =>
+            cc.CurriculumId == curriculumId.Value &&
+            cc.CourseId == assignment.CourseId &&
+            (cc.SpecializationId == null ||
+             cc.SpecializationId == student.SpecializationId))
+        .OrderByDescending(cc => cc.SpecializationId != null)
+        .FirstOrDefaultAsync()
+    : null;
+
+if (curriculumCourse == null)
+    continue;
 
             var scheme = await _context.CourseAssessmentSchemes
                 .AsNoTracking()
@@ -475,8 +503,10 @@ public class MarksController : ControllerBase
                 ClassAssignmentId = assignment.Id,
                 CourseCode = assignment.Course.Code,
                 CourseName = assignment.Course.Name,
+                CourseCredits = assignment.Course.Credits,
                 AcademicYearName = assignment.AcademicTerm.AcademicYear.Name,
                 AcademicTermName = assignment.AcademicTerm.Name,
+                SemesterNumber = curriculumCourse.SemesterNumber,
                 ObtainedMarks = totalWeightedMarks,
                 MaximumMarks = 100,
                 Grade = cutoff?.Grade,

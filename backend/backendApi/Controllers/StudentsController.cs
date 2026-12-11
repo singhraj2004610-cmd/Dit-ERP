@@ -46,6 +46,8 @@ public class StudentsController : ControllerBase
             AdmissionBatchId = s.AdmissionBatchId,
             AdmissionBatchName = s.AdmissionBatch?.Name,
             ProgramName = s.AdmissionBatch?.Program?.Name,
+            ProgramCode = s.AdmissionBatch?.Program?.Code,
+AdmissionYear = s.AdmissionBatch?.AdmissionYear,
 DepartmentName = s.AdmissionBatch?.Program?.Department?.DepartmentName,
             SpecializationId = s.SpecializationId,
             SpecializationCode = s.Specialization?.Code,
